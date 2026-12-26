@@ -219,8 +219,11 @@ def deliver_reply(cfg,transmit,limit):
         msg.set_content(row["reply"]+"\n\nOrcan automated assistant\n"+cfg["ORCAN_SENDER_FOOTER"]+"\nUnsubscribe: "+url)
         with db() as c:
             blocked=c.execute("SELECT suppressed FROM contacts WHERE id=?",(row["contact_id"],)).fetchone()[0]
-            if blocked or sending_paused(c):
+            if blocked:
                 c.execute("UPDATE inbox SET status='cancelled' WHERE id=?",(row["id"],))
+                return True
+            if sending_paused(c):
+                c.execute("UPDATE inbox SET status='queued',attempted_at=NULL WHERE id=?",(row["id"],))
                 return True
             c.execute("UPDATE inbox SET outgoing_id=? WHERE id=?",(mid,row["id"]))
         transmit(cfg,msg)

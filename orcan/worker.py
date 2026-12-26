@@ -65,8 +65,11 @@ def run_once():
         # Recheck suppression immediately before transport.
         with db() as c:
             suppressed=c.execute("SELECT suppressed FROM contacts WHERE token=?",(job["token"],)).fetchone()[0]
-            if suppressed or sending_paused(c):
+            if suppressed:
                 c.execute("UPDATE outbox SET status='cancelled' WHERE id=?",(job["id"],))
+                return True
+            if sending_paused(c):
+                c.execute("UPDATE outbox SET status='queued',attempted_at=NULL WHERE id=?",(job["id"],))
                 return True
             c.execute("UPDATE outbox SET message_id=? WHERE id=?",(mid,job["id"]))
         transmit(cfg,msg)
