@@ -8,7 +8,11 @@ A small, self-hosted business marketing application for Orcan AI Commerce. All g
 - Import contacts with documented permission to receive marketing. Discovered business status is independent of mailing permission.
 - SMTP delivery worker, explicit live-send switch, configurable daily cap, deduplication, suppression and signed-by-random-token unsubscribe links.
 - One introduction per contact; ambiguous delivery failures require reconciliation instead of automatic retries.
-- IMAP and AI reply/follow-up automation are planned, not implemented in this first commit.
+- IMAP inbox polling with UID tracking, duplicate detection, known-thread matching, auto-message exclusion and unsubscribe handling.
+- Exact FAQ questions can receive a preapproved answer automatically; Ollama drafts other answers for review. No autonomous free-form model sending.
+- Dashboard sending pause/resume, knowledge editor, inbox and counts.
+- First-party confirmed-opt-in intake endpoint and offline business support without a website.
+- Open internet business search and timed follow-ups are not implemented yet.
 
 ## Local setup (Python 3.11+)
 ```sh
@@ -21,7 +25,7 @@ uvicorn orcan.app:app --host 127.0.0.1 --port 8000
 ```
 Open http://127.0.0.1:8000 and sign in using username admin and the password in .env.
 
-In another terminal, run `python -m orcan.worker`. Both processes use the same database and .env. One worker process only in V1. Configure the email template in the dashboard. Email sending defaults to OFF. Before enabling, set verified sender SMTP credentials, a real HTTPS public URL, a business postal/contact footer, check SPF/DKIM/DMARC and provider limits, and verify permission records. Never import purchased or scraped email lists as opted in. Do not store credentials in Git.
+In another terminal, run `python -m orcan.worker`. Both processes use the same database and .env. One worker process only in V1. Configure the email template in the dashboard. Email sending defaults to OFF; the dashboard also starts paused, and must be explicitly resumed. Before enabling, set verified sender SMTP credentials, a real HTTPS public URL, a business postal/contact footer, check SPF/DKIM/DMARC and provider limits, and verify permission records. Never import purchased or scraped email lists as opted in. Do not store credentials in Git.
 
 Optional discovery: set ORCAN_DIRECTORY_URL to an HTTPS JSON feed you are authorized to consume, or ORCAN_DIRECTORY_FILE to an authorized local JSON file. Example:
 ```json
@@ -32,3 +36,12 @@ The worker refreshes the directory periodically. Discovery does not enroll busin
 Tests: `python -m unittest discover -s tests -v`.
 
 For production run behind HTTPS (Nginx), protect .env and the SQLite database, restrict admin access, use a separate sender mailbox, and back up the database. SQLite is used for a lightweight first release; MySQL migration is a later option if needed. SMTP acceptance is not confirmed delivery. Live sending, IMAP bounce processing, and production hardening must be validated before launch.
+
+## Inbox and AI
+Configure IMAP_HOST, IMAP_USERNAME and IMAP_PASSWORD in .env for a dedicated mailbox; the worker uses TLS, read-only IMAP and UIDVALIDITY tracking. Existing messages are processed in batches of 50. If mailbox polling fails or catch-up is incomplete, that worker cycle sends no emails. Oversized messages need operator reconciliation. Auto-generated messages are ignored; HTML-only or unlinked messages require review. Auto-replies target only the same known contact in an existing accepted thread. The daily limit includes initial messages and replies. Delivery errors are not blindly retried.
+
+Add approved product facts and exact question/answer pairs from the dashboard. Set ORCAN_AUTO_REPLY=true to automatically queue exact FAQ answers (at most one automatically queued/sent reply per contact per day). Set ORCAN_AI_DRAFTS=true and run a local Ollama instance with the configured model to draft responses for other recognized replies. Review/edit model drafts before approving them. No live sending is enabled by these settings alone.
+
+The optional POST /api/intake endpoint accepts the same contact JSON as /api/contacts, with X-Orcan-Intake-Key matching the server-side ORCAN_INTAKE_KEY (at least 32 characters). Call it only from your trusted backend after genuine confirmed opt-in. Keep the key out of public pages. A business without a website may use an empty website field; offline records deduplicate on business name + source, so use a stable source identifier to distinguish different businesses with the same name.
+
+V2 limitations: no full delivery-status notification processing; no internet-wide autonomous discovery, timed follow-ups or settings UI for secrets. The first-party intake is not a public subscription form. Do not expose the admin dashboard or credentials without HTTPS, access controls and backups. Validate SMTP, IMAP and AI against a test mailbox before enabling live sending.

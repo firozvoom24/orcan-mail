@@ -8,6 +8,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from .core import db, init, enroll, suppress, now
+from .inbox import approve_draft
+import json
 
 @asynccontextmanager
 async def lifespan(app):
@@ -31,7 +33,7 @@ def write_guard(request: Request, _: None = Depends(admin)):
 
 class Contact(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    website: str = Field(min_length=1, max_length=500)
+    website: str = Field(default="", max_length=500)
     source: str = Field(min_length=1, max_length=500)
     email: EmailStr
     permission_evidence: str = Field(min_length=1, max_length=1000)
@@ -39,6 +41,8 @@ class Contact(BaseModel):
     @field_validator("website")
     @classmethod
     def website_valid(cls, v):
+        if not v.strip():
+            return ""
         u = urlsplit(v.strip())
         if u.scheme not in ("http","https") or not u.hostname or u.username or u.password:
             raise ValueError("Use a valid business website URL")
@@ -76,11 +80,16 @@ def dashboard():
         counts["suppressed"] = c.execute("SELECT COUNT(*) FROM contacts WHERE suppressed=1").fetchone()[0]
         return {"counts":counts,"statuses":statuses,
                 "sending_enabled":os.getenv("ORCAN_SEND_ENABLED","false").lower()=="true",
-                "businesses":[dict(x) for x in c.execute("SELECT name,website,source FROM businesses ORDER BY id DESC LIMIT 100")],
+                "businesses":[dict(x) for x in c.execute("SELECT name,CASE WHEN website LIKE 'urn:orcan:business:%' THEN '' ELSE website END AS website,source FROM businesses ORDER BY id DESC LIMIT 100")],
                 "activity":[dict(x) for x in c.execute("""SELECT b.name,ct.email,o.status,o.attempted_at
                     FROM outbox o JOIN contacts ct ON ct.id=o.contact_id JOIN businesses b ON b.id=ct.business_id
                     ORDER BY o.id DESC LIMIT 100""")],
-                "template":dict(c.execute("SELECT subject,body FROM templates WHERE id=1").fetchone())}
+                "template":dict(c.execute("SELECT subject,body FROM templates WHERE id=1").fetchone()),
+                "automation": automation_state(c),
+                "inbox_counts": dict(c.execute("SELECT status,COUNT(*) FROM inbox GROUP BY status").fetchall()),
+                "inbox":[dict(x) for x in c.execute("""SELECT id,sender,subject,body,reply,status,created_at,
+                    CASE WHEN contact_id IS NOT NULL THEN 1 ELSE 0 END AS linked
+                    FROM inbox ORDER BY id DESC LIMIT 50""")]}
 
 @app.post("/api/contacts",dependencies=[Depends(write_guard)])
 def add_contact(contact: Contact):
@@ -108,3 +117,70 @@ def unsubscribe(token: str):
     with db() as c:
         suppress(c,token)
     return "<h1>Unsubscribed</h1><p>No further marketing emails will be sent to this address.</p>"
+
+
+class FAQ(BaseModel):
+    question: str = Field(min_length=1,max_length=500)
+    answer: str = Field(min_length=1,max_length=3000)
+
+class Knowledge(BaseModel):
+    knowledge: str = Field(default="",max_length=12000)
+    faqs: list[FAQ] = Field(default_factory=list,max_length=30)
+
+class Pause(BaseModel):
+    paused: bool
+
+class ReplyApproval(BaseModel):
+    reply: str = Field(min_length=1,max_length=3000)
+
+def automation_state(c):
+    row=dict(c.execute("SELECT paused,knowledge,faqs,last_inbox_check,inbox_error FROM automation WHERE id=1").fetchone())
+    row["faqs"]=json.loads(row["faqs"])
+    row["paused"]=bool(row["paused"])
+    row["imap_configured"]=all(os.getenv(k) for k in ("IMAP_HOST","IMAP_USERNAME","IMAP_PASSWORD"))
+    row["auto_reply_enabled"]=os.getenv("ORCAN_AUTO_REPLY","false").lower()=="true"
+    row["ai_drafts_enabled"]=os.getenv("ORCAN_AI_DRAFTS","false").lower()=="true"
+    return row
+
+@app.put("/api/knowledge",dependencies=[Depends(write_guard)])
+def update_knowledge(data: Knowledge):
+    with db() as c:
+        c.execute("UPDATE automation SET knowledge=?,faqs=? WHERE id=1",
+                  (data.knowledge,json.dumps([x.model_dump() for x in data.faqs],ensure_ascii=False)))
+    return {"saved":True}
+
+@app.put("/api/automation",dependencies=[Depends(write_guard)])
+def pause(data: Pause):
+    if not data.paused and os.getenv("ORCAN_SEND_ENABLED","false").lower()!="true":
+        raise HTTPException(409,"Enable sending in server configuration first")
+    with db() as c:
+        c.execute("UPDATE automation SET paused=? WHERE id=1",(int(data.paused),))
+    return {"paused":data.paused}
+
+@app.post("/api/inbox/{item_id}/approve",dependencies=[Depends(write_guard)])
+def approve(item_id: int, data: ReplyApproval):
+    with db() as c:
+        if not approve_draft(c,item_id,data.reply):
+            raise HTTPException(409,"Reply is not eligible or no longer pending")
+    return {"queued":True}
+
+@app.post("/api/inbox/{item_id}/ignore",dependencies=[Depends(write_guard)])
+def ignore(item_id: int):
+    with db() as c:
+        result=c.execute("UPDATE inbox SET status='ignored' WHERE id=? AND status IN ('new','draft','review') AND attempted_at IS NULL",(item_id,))
+        if result.rowcount!=1:
+            raise HTTPException(409,"Cannot ignore this item")
+    return {"ignored":True}
+
+@app.post("/api/intake")
+def intake(contact: Contact, request: Request):
+    # Only a trusted, first-party opt-in backend may call this endpoint.
+    # Do not embed the key in a public form or use this for harvested contacts.
+    expected=os.getenv("ORCAN_INTAKE_KEY","")
+    if len(expected)<32 or not secrets.compare_digest(request.headers.get("X-Orcan-Intake-Key","").encode(),expected.encode()):
+        raise HTTPException(403,"Intake is disabled or unauthorized")
+    if not contact.opted_in:
+        raise HTTPException(422,"Confirmed marketing permission is required")
+    with db() as c:
+        added=enroll(c,contact.name,contact.website,contact.source,str(contact.email),contact.permission_evidence)
+    return {"added":added}

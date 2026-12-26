@@ -6,7 +6,8 @@ import logging
 from email.message import EmailMessage
 from email.utils import make_msgid
 from urllib.parse import urlsplit
-from .core import db, init, claim, render
+from .core import db, init, claim, render, sending_paused, now
+from .inbox import poll, prepare_draft, deliver_reply
 from .discovery import discover
 
 log=logging.getLogger("orcan.worker")
@@ -45,6 +46,8 @@ def run_once():
     if cfg is None:
         return False
     limit=max(0,min(int(os.getenv("ORCAN_DAILY_LIMIT","20")),1000))
+    if deliver_reply(cfg, transmit, limit):
+        return True
     with db() as c:
         job=claim(c,limit)
     if job is None:
@@ -62,7 +65,7 @@ def run_once():
         # Recheck suppression immediately before transport.
         with db() as c:
             suppressed=c.execute("SELECT suppressed FROM contacts WHERE token=?",(job["token"],)).fetchone()[0]
-            if suppressed:
+            if suppressed or sending_paused(c):
                 c.execute("UPDATE outbox SET status='cancelled' WHERE id=?",(job["id"],))
                 return True
             c.execute("UPDATE outbox SET message_id=? WHERE id=?",(mid,job["id"]))
@@ -93,6 +96,18 @@ def main():
                 log.error("Discovery failed: %s",type(exc).__name__)
             next_discovery=time.monotonic()+discovery_interval
         try:
+            inbox_configured=bool(os.getenv("IMAP_HOST"))
+            if inbox_configured:
+                try:
+                    poll()
+                except Exception as exc:
+                    with db() as c:
+                        c.execute("UPDATE automation SET inbox_error=? WHERE id=1",(type(exc).__name__,))
+                    raise
+                else:
+                    with db() as c:
+                        c.execute("UPDATE automation SET last_inbox_check=?,inbox_error=NULL WHERE id=1",(now(),))
+            prepare_draft()
             run_once()
         except Exception as exc:
             log.error("Worker failed: %s",type(exc).__name__)

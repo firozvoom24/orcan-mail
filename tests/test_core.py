@@ -17,6 +17,8 @@ class CoreTests(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
         init()
+        with db() as c:
+            c.execute('UPDATE automation SET paused=0')
     def add(self,email="owner@example.com"):
         with db() as c:
             return enroll(c,"Example","https://example.com","opt-in form",email,"confirmed opt-in 123")

@@ -32,7 +32,7 @@ def discover():
         for row in rows[:1000]:
             if not isinstance(row,dict) or row.get("is_business") is not True:
                 continue
-            name,website=row.get("name"),row.get("website")
+            name,website=row.get("name"),row.get("website") or ""
             if not isinstance(name,str) or not isinstance(website,str):
                 continue
             name,website=name.strip(),website.strip().rstrip("/")
@@ -40,7 +40,7 @@ def discover():
                 continue
             try:
                 u=urlsplit(website)
-                if u.scheme not in ("http","https") or not u.hostname or u.username or u.password:
+                if website and (u.scheme not in ("http","https") or not u.hostname or u.username or u.password):
                     continue
             except ValueError:
                 continue

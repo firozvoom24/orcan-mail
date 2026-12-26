@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import secrets
+import hashlib
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,10 +55,36 @@ def init():
                 CHECK(status IN ('queued','sending','accepted','review','cancelled','bounced')),
             attempted_at TEXT, message_id TEXT, error TEXT, created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS automation (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            paused INTEGER NOT NULL DEFAULT 1,
+            knowledge TEXT NOT NULL DEFAULT '',
+            faqs TEXT NOT NULL DEFAULT '[]',
+            last_inbox_check TEXT,
+            inbox_error TEXT
+        );
+        INSERT OR IGNORE INTO automation(id) VALUES (1);
+        CREATE TABLE IF NOT EXISTS inbox_cursor (
+            mailbox TEXT PRIMARY KEY, validity TEXT NOT NULL, last_uid INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS inbox (
+            id INTEGER PRIMARY KEY,
+            mailbox TEXT NOT NULL, validity TEXT NOT NULL, uid INTEGER NOT NULL,
+            message_id TEXT NOT NULL, sender TEXT NOT NULL, subject TEXT NOT NULL,
+            body TEXT NOT NULL, contact_id INTEGER REFERENCES contacts(id),
+            status TEXT NOT NULL CHECK(status IN ('new','draft','queued','sending','accepted','review','ignored','cancelled')),
+            reply TEXT, attempted_at TEXT, outgoing_id TEXT, error TEXT, created_at TEXT NOT NULL,
+            UNIQUE(mailbox, validity, uid), UNIQUE(sender,message_id)
+        );
         """)
         c.execute("INSERT OR IGNORE INTO templates VALUES (1, '', '', ?)", (now(),))
 
 def save_business(c, name, website, source):
+    # Offline businesses have no URL. Internal keys are not displayed as websites.
+    if not website:
+        identity = (name.casefold().strip() + "|" + source.casefold().strip()).encode()
+        website = "urn:orcan:business:" + hashlib.sha256(identity).hexdigest()
     c.execute("INSERT OR IGNORE INTO businesses(name,website,source,created_at) VALUES (?,?,?,?)",
               (name, website, source, now()))
     return c.execute("SELECT id FROM businesses WHERE website=?", (website,)).fetchone()[0]
@@ -80,13 +107,20 @@ def suppress(c, token):
     c.execute("UPDATE contacts SET suppressed=1 WHERE token=?", (token,))
     c.execute("""UPDATE outbox SET status='cancelled' WHERE status='queued'
         AND contact_id IN (SELECT id FROM contacts WHERE token=?)""", (token,))
+    c.execute("""UPDATE inbox SET status='cancelled' WHERE status IN ('new','draft','queued')
+        AND contact_id IN (SELECT id FROM contacts WHERE token=?)""", (token,))
+
+def sending_paused(c):
+    return bool(c.execute("SELECT paused FROM automation WHERE id=1").fetchone()[0])
+
+def attempts_today(c):
+    return sum(c.execute("SELECT COUNT(*) FROM "+table+" WHERE attempted_at>=?",
+                         (now()[:10],)).fetchone()[0] for table in ("outbox","inbox"))
 
 def claim(c, daily_limit):
     # Commit reservation BEFORE SMTP. No blind retry after an ambiguous failure.
     c.execute("BEGIN IMMEDIATE")
-    attempted = c.execute("SELECT COUNT(*) FROM outbox WHERE attempted_at>=?",
-                          (now()[:10],)).fetchone()[0]
-    if attempted >= daily_limit:
+    if sending_paused(c) or attempts_today(c) >= daily_limit:
         return None
     template = c.execute("SELECT subject,body FROM templates WHERE id=1").fetchone()
     if not template["subject"].strip() or not template["body"].strip():
@@ -102,4 +136,7 @@ def claim(c, daily_limit):
     return dict(row) | dict(template)
 
 def render(text, business):
-    return text.replace("{{business_name}}", business["name"]).replace("{{website}}", business["website"])
+    website = business["website"]
+    if website.startswith("urn:orcan:business:"):
+        website = ""
+    return text.replace("{{business_name}}", business["name"]).replace("{{website}}", website)
