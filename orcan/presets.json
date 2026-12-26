@@ -1,74 +1,243 @@
 [
   {
     "id": "signature",
-    "name": "Brand Introduction",
-    "category": "Introduction",
-    "headline": "A smarter way to grow.",
-    "accent": "#635bff",
-    "dark": "#192442",
-    "light": "#eeedff",
-    "cta": "Explore Orcan",
-    "subject": "Introducing Orcan AI Commerce to {{business_name}}",
-    "body": "Hello {{business_name}},\n\nOrcan AI Commerce helps businesses simplify their online commerce workflows. We would love to understand your business and discuss whether our platform could be a useful fit.\n\nWarm regards,\nTeam Orcan"
+    "name": "Orcan AI — Brand Launch",
+    "category": "Flagship introduction",
+    "headline": "One business. One intelligent workspace.",
+    "kicker": "MEET ORCAN AI COMMERCE",
+    "accent": "#0078df",
+    "dark": "#082343",
+    "light": "#eaf5ff",
+    "layout": "network",
+    "summary": "Connect your commerce operations and make better-informed decisions with AI-assisted workflows.",
+    "visualTitle": "Your commerce ecosystem",
+    "visualItems": [
+      "Amazon",
+      "Flipkart",
+      "Shopify"
+    ],
+    "features": [
+      [
+        "01",
+        "Catalog & listings",
+        "Organize your products and supported listing workflows."
+      ],
+      [
+        "02",
+        "Orders & inventory",
+        "Work with order and stock information in one place."
+      ],
+      [
+        "03",
+        "AI-powered insights",
+        "Explore operational data with AI assistance."
+      ]
+    ],
+    "offer": "Discover Orcan with a product walkthrough",
+    "offerBody": "Tell us about your business. Explore relevant capabilities and ask about current plans and offers.",
+    "cta": "Explore Orcan AI Commerce",
+    "subject": "Meet Orcan AI Commerce — a smarter workspace for {{business_name}}",
+    "body": "Hi {{business_name}},\n\nRunning a business means managing many moving parts. Meet Orcan AI Commerce — a seller management platform that brings supported marketplace workflows, product catalogs, orders, inventory and AI-assisted insights into a connected workspace.\n\nWhether you already sell online or are exploring digital commerce, we would love to understand your goals and introduce the capabilities relevant to your business.\n\nInterested in a product walkthrough? Reply to this email or visit https://orcanaicommerce.in/ to explore Orcan and ask about current plans and offers.\n\nWarm regards,\nTeam Orcan AI Commerce"
   },
   {
     "id": "growth",
-    "name": "Digital Growth",
-    "category": "Growth",
-    "headline": "Your next chapter starts here.",
-    "accent": "#087f73",
-    "dark": "#10474a",
-    "light": "#e4f7ef",
-    "cta": "Discover Orcan",
-    "subject": "Explore digital growth for {{business_name}}",
-    "body": "Hello {{business_name}},\n\nWhether you run a local shop or an established brand, digital commerce can open new possibilities. Orcan AI Commerce brings AI-assisted commerce workflows into one workspace.\n\nWe would be happy to discuss your goals.\n\nTeam Orcan"
+    "name": "Orcan AI — Growth Blueprint",
+    "category": "Business growth",
+    "headline": "Less switching. More clarity.",
+    "kicker": "BUILD A SMARTER COMMERCE OPERATION",
+    "accent": "#008477",
+    "dark": "#103c43",
+    "light": "#e5f8f3",
+    "layout": "workspace",
+    "summary": "Give your commerce operations a more connected view, from product information to reporting.",
+    "visualTitle": "A connected commerce workspace",
+    "visualItems": [
+      "Product catalog",
+      "Order management",
+      "Inventory view",
+      "AI insights"
+    ],
+    "features": [
+      [
+        "01",
+        "See the bigger picture",
+        "Bring supported commerce data into a shared workspace."
+      ],
+      [
+        "02",
+        "Reduce repetitive work",
+        "Explore AI-assisted catalog and operational workflows."
+      ],
+      [
+        "03",
+        "Plan your next move",
+        "Review available reports and sales analytics."
+      ]
+    ],
+    "offer": "Explore a growth-focused product walkthrough",
+    "offerBody": "Discuss your operational challenges and see which Orcan workflows may suit your business.",
+    "cta": "Discover smarter commerce",
+    "subject": "A smarter commerce workflow for {{business_name}}",
+    "body": "Hi {{business_name}},\n\nAs a business grows, product information, orders and stock can become scattered across tools. Orcan AI Commerce helps bring supported sales-channel operations together, with catalog, inventory, reporting and AI-assisted capabilities.\n\nWe would be happy to understand your current workflow and introduce the parts of Orcan that may help simplify it.\n\nExplore the platform at https://orcanaicommerce.in/ or reply to request a product walkthrough and discuss available plans.\n\nRegards,\nTeam Orcan AI Commerce"
   },
   {
     "id": "unified",
-    "name": "Unified Commerce",
-    "category": "Product overview",
-    "headline": "Make commerce simpler.",
+    "name": "Orcan AI — Marketplace Connect",
+    "category": "Multi-channel commerce",
+    "headline": "Your sales channels. A connected view.",
+    "kicker": "COMMERCE WITHOUT THE CLUTTER",
     "accent": "#2563eb",
-    "dark": "#152d58",
-    "light": "#eaf2ff",
-    "cta": "See the platform",
-    "subject": "Simplify your commerce operations with Orcan",
-    "body": "Hello {{business_name}},\n\nManaging multiple sales channels can involve switching between many tools. Orcan brings supported marketplace and store workflows into a connected workspace.\n\nWould you like a product walkthrough?\n\nRegards,\nTeam Orcan"
+    "dark": "#162b55",
+    "light": "#edf3ff",
+    "layout": "channels",
+    "summary": "Explore connected seller workflows for supported Amazon, Flipkart and Shopify accounts.",
+    "visualTitle": "From sales channels to one workspace",
+    "visualItems": [
+      "Amazon",
+      "Flipkart",
+      "Shopify"
+    ],
+    "features": [
+      [
+        "01",
+        "Marketplace connections",
+        "Connect supported seller accounts according to available access."
+      ],
+      [
+        "02",
+        "Products, orders, inventory",
+        "Explore catalog and operational synchronization capabilities."
+      ],
+      [
+        "03",
+        "Analytics & AI",
+        "Review commerce reporting and AI-assisted insights."
+      ]
+    ],
+    "offer": "See the connected seller workflow",
+    "offerBody": "Request a walkthrough to understand integrations, access requirements and the available plans.",
+    "cta": "Explore marketplace capabilities",
+    "subject": "Explore connected marketplace management with Orcan AI",
+    "body": "Hi {{business_name}},\n\nIf you sell through marketplaces or your own online store, managing each channel separately can make everyday operations more complex.\n\nOrcan AI Commerce is designed to bring supported Amazon, Flipkart and Shopify workflows into a more connected seller workspace. Explore catalog, order, inventory and AI-assisted features, subject to your account and integration availability.\n\nVisit https://orcanaicommerce.in/ or reply to request a walkthrough of the connected commerce experience.\n\nBest regards,\nTeam Orcan AI Commerce"
   },
   {
     "id": "local",
-    "name": "Local to Digital",
-    "category": "Local business",
-    "headline": "Local roots. New possibilities.",
+    "name": "Orcan AI — Local to Digital",
+    "category": "Local shops & businesses",
+    "headline": "Local roots. Digital possibilities.",
+    "kicker": "EVERY BUSINESS HAS A NEXT CHAPTER",
     "accent": "#b45309",
-    "dark": "#493025",
-    "light": "#fff1dd",
-    "cta": "Learn more",
+    "dark": "#483323",
+    "light": "#fff3df",
+    "layout": "steps",
+    "summary": "You do not need a marketplace account today to start exploring digital commerce.",
+    "visualTitle": "A practical path to digital commerce",
+    "visualItems": [
+      "Your business",
+      "Explore channels",
+      "Plan operations"
+    ],
+    "features": [
+      [
+        "01",
+        "Start where you are",
+        "Discuss your existing shop, brand or business model."
+      ],
+      [
+        "02",
+        "Explore the possibilities",
+        "Understand online sales channels and their requirements."
+      ],
+      [
+        "03",
+        "Meet the workspace",
+        "See how Orcan approaches connected commerce operations."
+      ]
+    ],
+    "offer": "An introductory product conversation",
+    "offerBody": "Tell us what you do. Explore relevant digital-commerce options and Orcan capabilities without assuming you already sell online.",
+    "cta": "Explore your digital next step",
     "subject": "New digital possibilities for {{business_name}}",
-    "body": "Hello {{business_name}},\n\nYou do not need to sell on a marketplace today to explore digital commerce. We would be glad to introduce Orcan AI Commerce and discuss options for your business.\n\nBest wishes,\nTeam Orcan"
+    "body": "Hi {{business_name}},\n\nWhether you run a neighbourhood shop, a manufacturing business or an established brand, your digital-commerce journey can begin wherever you are today.\n\nOrcan AI Commerce is a platform for supported marketplace management, catalog, orders, inventory and AI-assisted operations. We would be glad to understand your business and discuss how these capabilities might fit your next steps.\n\nVisit https://orcanaicommerce.in/ or reply to request an introductory walkthrough.\n\nWarm regards,\nTeam Orcan AI Commerce"
   },
   {
     "id": "demo",
-    "name": "Personal Demo",
-    "category": "Invitation",
-    "headline": "See what Orcan can do.",
-    "accent": "#7c3aed",
-    "dark": "#352351",
-    "light": "#f3eaff",
-    "cta": "Visit Orcan",
-    "subject": "Would you like a walkthrough of Orcan?",
-    "body": "Hello {{business_name}},\n\nWe would be happy to walk you through Orcan AI Commerce and answer your questions.\n\nIf you would like a demonstration, reply with a convenient time so our team can coordinate.\n\nTeam Orcan"
+    "name": "Orcan AI — Product Walkthrough",
+    "category": "Demo invitation",
+    "headline": "See the Orcan workspace in action.",
+    "kicker": "YOU ARE INVITED",
+    "accent": "#7650cf",
+    "dark": "#32214e",
+    "light": "#f4eeff",
+    "layout": "agenda",
+    "summary": "Explore the platform, ask questions and discuss your own business needs.",
+    "visualTitle": "What we can cover together",
+    "visualItems": [
+      "01 · Your business",
+      "02 · Commerce workflows",
+      "03 · Plans & next steps"
+    ],
+    "features": [
+      [
+        "01",
+        "Explore the platform",
+        "See how the seller workspace brings information together."
+      ],
+      [
+        "02",
+        "Ask your questions",
+        "Discuss supported integrations, AI features and requirements."
+      ],
+      [
+        "03",
+        "Understand available plans",
+        "Ask about pricing, access and any current offers."
+      ]
+    ],
+    "offer": "Request a personalized product walkthrough",
+    "offerBody": "Simply reply with your preferred time and the team can coordinate next steps.",
+    "cta": "Visit Orcan AI Commerce",
+    "subject": "Invitation: explore Orcan AI Commerce for {{business_name}}",
+    "body": "Hi {{business_name}},\n\nWe would like to invite you to explore Orcan AI Commerce, our platform for supported marketplace and store workflows, catalog management, orders, inventory and AI-assisted insights.\n\nA product walkthrough is a chance to discuss your current business, see relevant capabilities, and ask questions about setup and available plans.\n\nIf interested, reply with a convenient time so our team can coordinate, or visit https://orcanaicommerce.in/.\n\nLooking forward to connecting,\nTeam Orcan AI Commerce"
   },
   {
     "id": "followup",
-    "name": "Friendly Follow-up",
-    "category": "Follow-up",
-    "headline": "Just checking in.",
-    "accent": "#475569",
-    "dark": "#26354a",
-    "light": "#eff3f7",
+    "name": "Orcan AI — Reconnect",
+    "category": "Friendly follow-up",
+    "headline": "A quick note from Orcan.",
+    "kicker": "CONTINUE THE CONVERSATION",
+    "accent": "#15769a",
+    "dark": "#1d3646",
+    "light": "#eaf5f8",
+    "layout": "recap",
+    "summary": "A friendly reminder of the commerce capabilities we introduced earlier.",
+    "visualTitle": "Orcan in a nutshell",
+    "visualItems": [
+      "Catalog & listings",
+      "Orders & stock",
+      "AI-assisted insights"
+    ],
+    "features": [
+      [
+        "01",
+        "Connected commerce",
+        "Supported marketplace and store workflows."
+      ],
+      [
+        "02",
+        "Everyday operations",
+        "Catalog, order and inventory information."
+      ],
+      [
+        "03",
+        "Explore at your pace",
+        "Ask about product capabilities and plans."
+      ]
+    ],
+    "offer": "Still interested in a walkthrough?",
+    "offerBody": "Reply if you would like to continue the conversation. If now is not the right time, thank you for your time.",
     "cta": "Explore Orcan",
-    "subject": "Following up with {{business_name}}",
-    "body": "Hello {{business_name}},\n\nI wanted to follow up on our previous introduction to Orcan AI Commerce. If you are interested, feel free to reply with questions. If now is not the right time, thank you for your time.\n\nKind regards,\nTeam Orcan"
+    "subject": "A quick follow-up for {{business_name}} — Orcan AI Commerce",
+    "body": "Hi {{business_name}},\n\nJust following up on our earlier introduction to Orcan AI Commerce. Our workspace brings supported commerce operations, catalog, orders, inventory and AI-assisted insights together.\n\nIf you would like to learn more or discuss available plans, reply whenever convenient or visit https://orcanaicommerce.in/.\n\nIf now is not the right time, no worries. Thank you for your time.\n\nKind regards,\nTeam Orcan AI Commerce"
   }
 ]

@@ -15,7 +15,7 @@ from .connections import smtp_session
 from .consent import sync_file
 from .state import set_state
 from .operations import worker_lock, recover_interrupted
-from .design import html_email
+from .design import add_branded_alternative
 
 log=logging.getLogger("orcan.worker")
 
@@ -74,7 +74,7 @@ def run_once(*,inbox_fresh=False,mailbox_revision=None):
         body=render(job["body"],job)
         msg.set_content(body+"\n\n"+cfg["ORCAN_SENDER_FOOTER"]+"\nUnsubscribe: "+url)
         if job.get("style","plain")!="plain":
-            msg.add_alternative(html_email(body,job["style"],cfg["ORCAN_SENDER_FOOTER"],url),subtype="html")
+            add_branded_alternative(msg,body,job["style"],cfg["ORCAN_SENDER_FOOTER"],url)
         # Recheck suppression immediately before transport.
         with db() as c:
             suppressed=c.execute("SELECT suppressed FROM contacts WHERE token=?",(job["token"],)).fetchone()[0]

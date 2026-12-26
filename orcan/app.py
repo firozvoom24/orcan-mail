@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 from fastapi import FastAPI, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from .core import db, init, enroll, suppress, now
@@ -15,7 +15,7 @@ from .consent import apply_event
 from .state import get_state, daily_activity
 from .operations import QUEUES, queue_page, cancel_pending, contacts_page, suppress_contact, recent_operations, record
 from .auth import COOKIE, TTL, valid_session, password_valid, login, logout
-from .design import DESIGNS
+from .design import DESIGNS, LOGO
 import json
 
 @asynccontextmanager
@@ -393,3 +393,8 @@ def session_logout(request: Request):
     response=JSONResponse({"authenticated":False})
     response.delete_cookie(COOKIE,path="/",httponly=True,samesite="strict",secure=request.url.scheme=="https")
     return response
+
+@app.get("/brand/logo.png",include_in_schema=False)
+def brand_logo():
+    # Public corporate brand asset only. No account or contact data.
+    return FileResponse(LOGO,media_type="image/png")

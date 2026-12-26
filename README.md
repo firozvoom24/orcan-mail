@@ -90,3 +90,6 @@ Live provider, browser usability and Civo deployment validation are still requir
 
 ## Workspace redesign
 Server-side revocable admin sessions (eight-hour expiry, HttpOnly and SameSite cookies, HTTPS required in production), independent page navigation, six editable visual presets and HTML email alternatives. Existing templates keep plain-text style until selected. Follow-ups use a branded reminder design. All data endpoints require authentication. The public Pages version is a fictional UI-only demo.
+
+## Ready-made Orcan campaigns
+Template Studio includes six complete Orcan-branded campaigns with the original frontend logo, product diagrams, capability descriptions, personalized copy, walkthrough invitation and website CTA. The inline PNG logo is attached as a related MIME part; HTML uses email-compatible tables, escaped text, plain-text fallback and unsubscribe. Existing saved templates are not silently overwritten. New/blank editor starts with the flagship draft; select and save to activate. The invitation is to request a walkthrough and ask about current plans/offers; no unverified trial, discount or pricing commitment is advertised. Brand source: Orcan frontend assets/img/logo.png; product scope grounded in Orcan backend README and implemented marketplace modules. The public demo uses fictional data; no email is sent.
