@@ -11,6 +11,8 @@ from .core import db, init, enroll, suppress, now
 from .inbox import approve_draft
 from .settings import snapshot, save, delivery_ready
 from .connections import check
+from .consent import apply_event
+from .state import get_state, daily_activity
 import json
 
 @asynccontextmanager
@@ -88,6 +90,8 @@ def dashboard():
                     ORDER BY o.id DESC LIMIT 100""")],
                 "template":dict(c.execute("SELECT subject,body FROM templates WHERE id=1").fetchone()),
                 "automation": automation_state(c),
+                "agent":get_state(c),
+                "daily":daily_activity(c),
                 "followup_counts":dict(c.execute("SELECT status,COUNT(*) FROM followups GROUP BY status").fetchall()),
                 "followups":[dict(x) for x in c.execute("""SELECT b.name,ct.email,f.due_at,f.status,f.attempted_at,f.error
                     FROM followups f JOIN contacts ct ON ct.id=f.contact_id JOIN businesses b ON b.id=ct.business_id
@@ -95,7 +99,7 @@ def dashboard():
                 "discovery_runs":[dict(x) for x in c.execute("SELECT source,status,added,error,created_at FROM discovery_runs ORDER BY id DESC LIMIT 15")],
                 "inbox_counts": dict(c.execute("SELECT status,COUNT(*) FROM inbox GROUP BY status").fetchall()),
                 "inbox":[dict(x) for x in c.execute("""SELECT id,sender,subject,body,reply,status,created_at,
-                    CASE WHEN contact_id IS NOT NULL THEN 1 ELSE 0 END AS linked
+                    CASE WHEN contact_id IS NOT NULL AND attempted_at IS NULL THEN 1 ELSE 0 END AS linked
                     FROM inbox ORDER BY id DESC LIMIT 50""")]}
 
 @app.post("/api/contacts",dependencies=[Depends(write_guard)])
@@ -131,6 +135,13 @@ def unsubscribe(token: str):
 class FAQ(BaseModel):
     question: str = Field(min_length=1,max_length=500)
     answer: str = Field(min_length=1,max_length=3000)
+    aliases: list[str] = Field(default_factory=list,max_length=10)
+    @field_validator("aliases")
+    @classmethod
+    def alias_lengths(cls,values):
+        if any(not v.strip() or len(v)>500 for v in values):
+            raise ValueError("FAQ aliases must contain 1–500 characters")
+        return [v.strip() for v in values]
 
 class Knowledge(BaseModel):
     knowledge: str = Field(default="",max_length=12000)
@@ -151,6 +162,8 @@ def automation_state(c):
     row["auto_reply_enabled"]=config["ORCAN_AUTO_REPLY"].lower()=="true"
     row["ai_drafts_enabled"]=config["ORCAN_AI_DRAFTS"].lower()=="true"
     row["osm_enabled"]=config["ORCAN_OSM_ENABLED"].lower()=="true"
+    row["search_enabled"]=config["ORCAN_SEARCH_ENABLED"]=="true"
+    row["daily_limit"]=int(config["ORCAN_DAILY_LIMIT"])
     return row
 
 @app.put("/api/knowledge",dependencies=[Depends(write_guard)])
@@ -205,13 +218,15 @@ def intake(contact: Contact, request: Request):
 
 
 class SettingsPatch(BaseModel):
-    values: dict[str,str] = Field(max_length=30)
+    values: dict[str,str] = Field(max_length=40)
 
 @app.get("/api/settings",dependencies=[Depends(admin)])
 def read_settings():
     with db() as c:
         return {"values":snapshot(c),
                 "osm_provider_configured":bool(os.getenv("ORCAN_OSM_ENDPOINT") or os.getenv("ORCAN_OSM_FILE")),
+                "search_provider_configured":bool(os.getenv("ORCAN_SEARCH_ENDPOINT")),
+                "consent_file_configured":bool(os.getenv("ORCAN_CONSENT_FILE")),
                 "settings_key_configured":bool(os.getenv("ORCAN_SETTINGS_KEY")),
                 "live_send_switch":os.getenv("ORCAN_SEND_ENABLED","false").lower()=="true"}
 
@@ -234,3 +249,31 @@ def test_connection(service: str):
     except ValueError:
         return {"ok":False,"message":"Cannot read encrypted settings; check server key."}
     return check(config,service)
+
+
+@app.get("/api/businesses",dependencies=[Depends(admin)])
+def list_businesses(q: str="",offset: int=0,limit: int=50):
+    if len(q)>200 or offset<0 or not 1<=limit<=100:
+        raise HTTPException(422,"Invalid search or pagination")
+    term="%"+q.strip().lower()+"%"
+    with db() as c:
+        clause=" WHERE lower(name) LIKE ? OR lower(website) LIKE ? OR lower(source) LIKE ?"
+        args=(term,term,term)
+        total=c.execute("SELECT COUNT(*) FROM businesses"+clause,args).fetchone()[0]
+        rows=[dict(r) for r in c.execute("""SELECT name,CASE WHEN website LIKE 'urn:orcan:business:%'
+            THEN '' ELSE website END AS website,source FROM businesses"""+clause+
+            " ORDER BY id DESC LIMIT ? OFFSET ?",args+(limit,offset))]
+    return {"total":total,"offset":offset,"items":rows}
+
+@app.post("/api/intake/event")
+def intake_event(event: dict,request: Request):
+    expected=os.getenv("ORCAN_INTAKE_KEY","")
+    if len(expected)<32 or not secrets.compare_digest(request.headers.get("X-Orcan-Intake-Key","").encode(),expected.encode()):
+        raise HTTPException(403,"Intake disabled or unauthorized")
+    try:
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            outcome=apply_event(c,event)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc))
+    return {"outcome":outcome}

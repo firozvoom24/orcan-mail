@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from urllib.parse import urlsplit
 from .core import db, save_business, now
 from .settings import snapshot, bbox
+from .web_discovery import discover_web
 
 MAX_BYTES=1_000_000
 
@@ -151,6 +152,8 @@ def run_discovery():
         sources.append(("Authorized directory",discover))
     if snapshot()["ORCAN_OSM_ENABLED"]=="true":
         sources.append(("OpenStreetMap",discover_osm))
+    if snapshot()["ORCAN_SEARCH_ENABLED"]=="true":
+        sources.append(("Web search",discover_web))
     total=0
     for label,fn in sources:
         try:

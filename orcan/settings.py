@@ -14,7 +14,9 @@ DEFAULTS={
     "OLLAMA_PORT":"11434","OLLAMA_MODEL":"qwen2.5:3b",
     "ORCAN_OSM_ENABLED":"false","ORCAN_OSM_BBOX":"",
     "ORCAN_FOLLOWUP_ENABLED":"false","ORCAN_FOLLOWUP_DAYS":"4",
-    "ORCAN_FOLLOWUP_SUBJECT":"","ORCAN_FOLLOWUP_BODY":""
+    "ORCAN_FOLLOWUP_SUBJECT":"","ORCAN_FOLLOWUP_BODY":"",
+    "ORCAN_SEARCH_ENABLED":"false","ORCAN_SEARCH_QUERIES":"",
+    "ORCAN_AI_FAQ_MATCH":"false"
 }
 SECRET_KEYS={"SMTP_PASSWORD","IMAP_PASSWORD"}
 
@@ -68,7 +70,7 @@ def bbox(raw):
 def validate(key,v):
     if not isinstance(v,str) or len(v)>3000:
         raise ValueError("Invalid setting value")
-    if key not in SECRET_KEYS and key not in ("ORCAN_SENDER_FOOTER","ORCAN_FOLLOWUP_BODY"):
+    if key not in SECRET_KEYS and key not in ("ORCAN_SENDER_FOOTER","ORCAN_FOLLOWUP_BODY","ORCAN_SEARCH_QUERIES"):
         v=v.strip()
         if "\r" in v or "\n" in v:
             raise ValueError("Setting must be a single line")
@@ -90,8 +92,13 @@ def validate(key,v):
         v=str(n)
     if key=="SMTP_SECURITY" and v not in ("ssl","starttls"):
         raise ValueError("SMTP requires TLS")
-    if key in ("ORCAN_AUTO_REPLY","ORCAN_AI_DRAFTS","ORCAN_OSM_ENABLED","ORCAN_FOLLOWUP_ENABLED") and v not in ("true","false"):
+    if key in ("ORCAN_AUTO_REPLY","ORCAN_AI_DRAFTS","ORCAN_OSM_ENABLED","ORCAN_FOLLOWUP_ENABLED","ORCAN_SEARCH_ENABLED","ORCAN_AI_FAQ_MATCH") and v not in ("true","false"):
         raise ValueError("Use true or false")
+    if key=="ORCAN_SEARCH_QUERIES":
+        lines=[q.strip() for q in v.splitlines() if q.strip()]
+        if len(lines)>20 or any(len(q)>200 for q in lines):
+            raise ValueError("Use up to 20 search phrases of at most 200 characters")
+        v="\n".join(lines)
     if key=="ORCAN_FOLLOWUP_SUBJECT" and len(v)>200:
         raise ValueError("Follow-up subject must be at most 200 characters")
     if key=="ORCAN_PUBLIC_URL" and v:
@@ -130,6 +137,8 @@ def save(c,changes):
             raise ValueError("Set a discovery area or configure a local OSM extract")
         if not (os.getenv("ORCAN_OSM_ENDPOINT") or os.getenv("ORCAN_OSM_FILE")):
             raise ValueError("Configure an authorized OSM provider or extract in .env")
+    if current["ORCAN_SEARCH_ENABLED"]=="true" and (not os.getenv("ORCAN_SEARCH_ENDPOINT") or not current["ORCAN_SEARCH_QUERIES"].strip()):
+        raise ValueError("Configure authorized search endpoint and search phrases")
     if current["ORCAN_FOLLOWUP_ENABLED"]=="true" and not all(current[k].strip() for k in ("ORCAN_FOLLOWUP_SUBJECT","ORCAN_FOLLOWUP_BODY")):
         raise ValueError("Save an approved follow-up subject and body")
     if current["ORCAN_FOLLOWUP_ENABLED"]=="false":

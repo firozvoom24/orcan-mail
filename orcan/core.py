@@ -75,6 +75,16 @@ def init():
             attempted_at TEXT, message_id TEXT, error TEXT, created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_followups_due ON followups(status,due_at);
+        CREATE TABLE IF NOT EXISTS consent_events (
+            event_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
+            action TEXT NOT NULL, outcome TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS contact_blocks (
+            email TEXT PRIMARY KEY COLLATE NOCASE, created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS agent_state (
+            key TEXT PRIMARY KEY, value TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY, value TEXT NOT NULL
         );
@@ -111,8 +121,10 @@ def save_business(c, name, website, source):
 def enroll(c, name, website, source, email, evidence):
     if not evidence.strip():
         raise ValueError("Permission evidence required")
-    business_id = save_business(c, name, website, source)
     email = email.strip().lower()
+    if c.execute("SELECT 1 FROM contact_blocks WHERE email=?", (email,)).fetchone():
+        return False
+    business_id = save_business(c, name, website, source)
     cursor = c.execute("""INSERT OR IGNORE INTO contacts
         (business_id,email,permission_evidence,permission_at,token,created_at)
         VALUES (?,?,?,?,?,?)""", (business_id,email,evidence,now(),secrets.token_urlsafe(32),now()))
@@ -123,6 +135,7 @@ def enroll(c, name, website, source, email, evidence):
     return True
 
 def suppress(c, token):
+    c.execute("INSERT OR IGNORE INTO contact_blocks(email,created_at) SELECT email,? FROM contacts WHERE token=?", (now(),token))
     c.execute("UPDATE contacts SET suppressed=1 WHERE token=?", (token,))
     c.execute("""UPDATE outbox SET status='cancelled' WHERE status='queued'
         AND contact_id IN (SELECT id FROM contacts WHERE token=?)""", (token,))

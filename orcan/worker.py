@@ -12,6 +12,8 @@ from .discovery import run_discovery
 from .settings import snapshot, value, delivery_ready
 from .followup import schedule, deliver_followup
 from .connections import smtp_session
+from .consent import sync_file
+from .state import set_state
 
 log=logging.getLogger("orcan.worker")
 
@@ -91,13 +93,20 @@ def main():
     interval=max(10,int(os.getenv("ORCAN_WORKER_INTERVAL","60")))
     discovery_interval=max(300,int(os.getenv("ORCAN_DISCOVERY_INTERVAL","3600")))
     while True:
+        set_state(heartbeat=now(),stage="starting")
         if time.monotonic()>=next_discovery:
             try:
+                set_state(heartbeat=now(),stage="discovering")
                 log.info("New businesses: %s",run_discovery())
             except Exception as exc:
                 log.error("Discovery failed: %s",type(exc).__name__)
             next_discovery=time.monotonic()+discovery_interval
         try:
+            set_state(heartbeat=now(),stage="consent_sync")
+            if os.getenv("ORCAN_CONSENT_FILE"):
+                results=sync_file()
+                set_state(last_consent_sync=now(),last_consent_result=repr(results))
+            set_state(heartbeat=now(),stage="inbox")
             inbox_configured=bool(value("IMAP_HOST"))
             if inbox_configured:
                 try:
@@ -109,10 +118,15 @@ def main():
                 else:
                     with db() as c:
                         c.execute("UPDATE automation SET last_inbox_check=?,inbox_error=NULL WHERE id=1",(now(),))
+            set_state(heartbeat=now(),stage="ai")
             prepare_draft()
+            set_state(heartbeat=now(),stage="sending")
             run_once(inbox_fresh=inbox_configured)
         except Exception as exc:
+            set_state(heartbeat=now(),stage="error",last_error=type(exc).__name__)
             log.error("Worker failed: %s",type(exc).__name__)
+        else:
+            set_state(heartbeat=now(),stage="idle",last_success=now(),last_error="")
         time.sleep(interval)
 
 if __name__=="__main__":

@@ -7,6 +7,8 @@ import re
 import ssl
 import smtplib
 import unicodedata
+from html.parser import HTMLParser
+from .ai import choose_faq
 from email import policy
 from email.parser import BytesParser
 from email.message import EmailMessage
@@ -25,12 +27,35 @@ AUTO_HEADER=("List-Id","List-Unsubscribe","X-Autoreply","X-Autorespond","X-Auto-
 def normalized(text):
     return " ".join(unicodedata.normalize("NFKC",text).casefold().strip(" \t\r\n?!.,").split())
 
+class MailHTML(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts=[]
+        self.skip=[]
+    def handle_starttag(self,tag,attrs):
+        if tag in ("script","style","blockquote") or any(k=="class" and v and "gmail_quote" in v for k,v in attrs):
+            self.skip.append(tag)
+        elif not self.skip and tag in ("p","div","br","li","tr"):
+            self.parts.append("\n")
+    def handle_endtag(self,tag):
+        if self.skip and self.skip[-1]==tag:
+            self.skip.pop()
+        elif not self.skip and tag in ("p","div","li","tr"):
+            self.parts.append("\n")
+    def handle_data(self,data):
+        if not self.skip:
+            self.parts.append(data)
+
 def visible_text(message):
-    part=message.get_body(preferencelist=("plain",))
+    part=message.get_body(preferencelist=("plain","html"))
     if part is None:
         return ""
     try:
         text=part.get_content()
+        if part.get_content_type()=="text/html":
+            parser=MailHTML()
+            parser.feed(str(text))
+            text="".join(parser.parts)
     except (UnicodeError,LookupError,ValueError):
         return ""
     lines=[]
@@ -43,7 +68,8 @@ def visible_text(message):
 def approved_answer(question,faqs):
     question=normalized(question)
     for item in faqs:
-        if question and question==normalized(item["question"]):
+        phrases=[item["question"]]+item.get("aliases",[])
+        if question and any(question==normalized(phrase) for phrase in phrases):
             return item["answer"].strip()
     return None
 
@@ -82,7 +108,7 @@ def process_message(c,mailbox,validity,uid,raw):
     status="review"; reply=None
     if dsn is not None:
         status="ignored" if dsn else "review"
-    elif contact is not None and STOP.search(body):
+    elif contact is not None and (STOP.search(body) or any(phrase in body.casefold() for phrase in ("ईमेल मत भेज","मेल मत भेज","रुचि नहीं","संपर्क मत कर","mail mat bhej","email mat bhej","interest nahi","band karo email"))):
         # Honor unsubscribe even if the original thread headers were removed.
         suppress(c,contact["token"])
         status="cancelled"
@@ -180,14 +206,21 @@ def prepare_draft():
     if value("ORCAN_AI_DRAFTS").lower()!="true":
         return False
     with db() as c:
-        row=c.execute("""SELECT i.id,i.body,a.knowledge FROM inbox i
+        row=c.execute("""SELECT i.id,i.body,a.knowledge,a.faqs FROM inbox i
             JOIN contacts ct ON ct.id=i.contact_id CROSS JOIN automation a
             WHERE i.status='new' AND ct.suppressed=0 AND a.knowledge<>''
             ORDER BY i.id LIMIT 1""").fetchone()
     if row is None:
         return False
     try:
-        reply=ollama_draft(row["body"],row["knowledge"])
+        reply=None
+        if value("ORCAN_AI_FAQ_MATCH").lower()=="true":
+            try:
+                reply=choose_faq(row["body"],json.loads(row["faqs"]))
+            except Exception:
+                reply=None
+        if not reply:
+            reply=ollama_draft(row["body"],row["knowledge"])
     except Exception as exc:
         with db() as c:
             c.execute("UPDATE inbox SET status='review',error=? WHERE id=? AND status='new'",(type(exc).__name__,row["id"]))
