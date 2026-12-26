@@ -5,6 +5,7 @@ import json
 import os
 import re
 import ssl
+import smtplib
 import unicodedata
 from email import policy
 from email.parser import BytesParser
@@ -13,6 +14,8 @@ from email.utils import getaddresses, make_msgid
 from urllib.request import Request, urlopen
 from .core import db, now, suppress, sending_paused, attempts_today
 from .settings import snapshot, value
+from .followup import stop_reminder
+from .delivery_status import handle_dsn
 
 MAX_MESSAGE=512_000
 MID=re.compile(r"^<[^<>\s]{1,250}>$")
@@ -61,24 +64,30 @@ def process_message(c,mailbox,validity,uid,raw):
         refs.add(original)
     subject=" ".join(str(message.get("Subject","")).splitlines())[:300]
     body=visible_text(message)
+    dsn=handle_dsn(c,message)
     contact=c.execute("SELECT id,token,suppressed FROM contacts WHERE email=?",(sender,)).fetchone()
+    if contact is not None:
+        stop_reminder(c,contact["id"])
     linked=False
     if contact is not None:
         parents=c.execute("""SELECT message_id FROM outbox WHERE contact_id=? AND status='accepted'
-          UNION SELECT outgoing_id FROM inbox WHERE contact_id=? AND status='accepted'""",
-          (contact["id"],contact["id"])).fetchall()
+          UNION SELECT outgoing_id FROM inbox WHERE contact_id=? AND status='accepted'
+          UNION SELECT message_id FROM followups WHERE contact_id=? AND status='accepted'""",
+          (contact["id"],contact["id"],contact["id"])).fetchall()
         linked=any(x[0] in refs for x in parents if x[0])
     auto=(str(message.get("Auto-Submitted","no")).lower()!="no" or
           any(message.get(h) is not None for h in AUTO_HEADER) or
           str(message.get("Precedence","")).lower() in ("bulk","junk","list") or
           sender.startswith(("mailer-daemon@","postmaster@","no-reply@","noreply@")))
     status="review"; reply=None
-    if auto:
-        status="ignored"
+    if dsn is not None:
+        status="ignored" if dsn else "review"
     elif contact is not None and STOP.search(body):
         # Honor unsubscribe even if the original thread headers were removed.
         suppress(c,contact["token"])
         status="cancelled"
+    elif auto:
+        status="ignored"
     elif linked and not contact["suppressed"] and body:
         status="new"
         settings=c.execute("SELECT faqs FROM automation WHERE id=1").fetchone()
@@ -219,6 +228,7 @@ def deliver_reply(cfg,transmit,limit):
         msg["Auto-Submitted"]="auto-replied"
         url=cfg["ORCAN_PUBLIC_URL"].rstrip("/")+"/unsubscribe/"+row["token"]
         msg["List-Unsubscribe"]="<"+url+">"
+        msg["List-Unsubscribe-Post"]="List-Unsubscribe=One-Click"
         msg.set_content(row["reply"]+"\n\nOrcan automated assistant\n"+cfg["ORCAN_SENDER_FOOTER"]+"\nUnsubscribe: "+url)
         with db() as c:
             blocked=c.execute("SELECT suppressed FROM contacts WHERE id=?",(row["contact_id"],)).fetchone()[0]
@@ -231,8 +241,13 @@ def deliver_reply(cfg,transmit,limit):
             c.execute("UPDATE inbox SET outgoing_id=? WHERE id=?",(mid,row["id"]))
         transmit(cfg,msg)
         state,error="accepted",None
+    except smtplib.SMTPRecipientsRefused as exc:
+        codes=[code for code,_ in exc.recipients.values()]
+        state,error="review","permanent_recipient_refused" if codes and all(500<=x<600 for x in codes) else "recipient_refused"
     except Exception as exc:
         state,error="review",type(exc).__name__
     with db() as c:
         c.execute("UPDATE inbox SET status=?,outgoing_id=?,error=? WHERE id=?",(state,mid,error,row["id"]))
+        if error=="permanent_recipient_refused":
+            suppress(c,row["token"])
     return True

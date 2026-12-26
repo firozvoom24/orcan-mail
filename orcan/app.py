@@ -10,6 +10,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from .core import db, init, enroll, suppress, now
 from .inbox import approve_draft
 from .settings import snapshot, save, delivery_ready
+from .connections import check
 import json
 
 @asynccontextmanager
@@ -87,6 +88,10 @@ def dashboard():
                     ORDER BY o.id DESC LIMIT 100""")],
                 "template":dict(c.execute("SELECT subject,body FROM templates WHERE id=1").fetchone()),
                 "automation": automation_state(c),
+                "followup_counts":dict(c.execute("SELECT status,COUNT(*) FROM followups GROUP BY status").fetchall()),
+                "followups":[dict(x) for x in c.execute("""SELECT b.name,ct.email,f.due_at,f.status,f.attempted_at,f.error
+                    FROM followups f JOIN contacts ct ON ct.id=f.contact_id JOIN businesses b ON b.id=ct.business_id
+                    ORDER BY f.id DESC LIMIT 100""")],
                 "discovery_runs":[dict(x) for x in c.execute("SELECT source,status,added,error,created_at FROM discovery_runs ORDER BY id DESC LIMIT 15")],
                 "inbox_counts": dict(c.execute("SELECT status,COUNT(*) FROM inbox GROUP BY status").fetchall()),
                 "inbox":[dict(x) for x in c.execute("""SELECT id,sender,subject,body,reply,status,created_at,
@@ -116,6 +121,8 @@ def unsubscribe_page(token: str):
 
 @app.post("/unsubscribe/{token}",response_class=HTMLResponse)
 def unsubscribe(token: str):
+    if len(token)!=43 or not all(ch.isalnum() or ch in "-_" for ch in token):
+        raise HTTPException(404)
     with db() as c:
         suppress(c,token)
     return "<h1>Unsubscribed</h1><p>No further marketing emails will be sent to this address.</p>"
@@ -198,7 +205,7 @@ def intake(contact: Contact, request: Request):
 
 
 class SettingsPatch(BaseModel):
-    values: dict[str,str] = Field(max_length=20)
+    values: dict[str,str] = Field(max_length=30)
 
 @app.get("/api/settings",dependencies=[Depends(admin)])
 def read_settings():
@@ -216,3 +223,14 @@ def write_settings(data: SettingsPatch):
     except ValueError as exc:
         raise HTTPException(422,str(exc))
     return {"saved":True,"paused":True}
+
+
+@app.post("/api/settings/test/{service}",dependencies=[Depends(write_guard)])
+def test_connection(service: str):
+    if service not in ("smtp","imap","ollama"):
+        raise HTTPException(404,"Unknown service")
+    try:
+        config=snapshot(include_secrets=service in ("smtp","imap"))
+    except ValueError:
+        return {"ok":False,"message":"Cannot read encrypted settings; check server key."}
+    return check(config,service)

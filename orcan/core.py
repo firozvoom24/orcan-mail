@@ -65,6 +65,16 @@ def init():
             inbox_error TEXT
         );
         INSERT OR IGNORE INTO automation(id) VALUES (1);
+        CREATE TABLE IF NOT EXISTS followups (
+            id INTEGER PRIMARY KEY,
+            contact_id INTEGER NOT NULL UNIQUE REFERENCES contacts(id),
+            parent_id INTEGER NOT NULL REFERENCES outbox(id),
+            due_at TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'queued'
+                CHECK(status IN ('queued','sending','accepted','review','cancelled','bounced')),
+            attempted_at TEXT, message_id TEXT, error TEXT, created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_followups_due ON followups(status,due_at);
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY, value TEXT NOT NULL
         );
@@ -85,6 +95,7 @@ def init():
             reply TEXT, attempted_at TEXT, outgoing_id TEXT, error TEXT, created_at TEXT NOT NULL,
             UNIQUE(mailbox, validity, uid), UNIQUE(sender,message_id)
         );
+        CREATE INDEX IF NOT EXISTS idx_inbox_sender ON inbox(sender COLLATE NOCASE);
         """)
         c.execute("INSERT OR IGNORE INTO templates VALUES (1, '', '', ?)", (now(),))
 
@@ -117,13 +128,15 @@ def suppress(c, token):
         AND contact_id IN (SELECT id FROM contacts WHERE token=?)""", (token,))
     c.execute("""UPDATE inbox SET status='cancelled' WHERE status IN ('new','draft','queued')
         AND contact_id IN (SELECT id FROM contacts WHERE token=?)""", (token,))
+    c.execute("""UPDATE followups SET status='cancelled',error='suppressed' WHERE status='queued'
+        AND contact_id IN (SELECT id FROM contacts WHERE token=?)""", (token,))
 
 def sending_paused(c):
     return bool(c.execute("SELECT paused FROM automation WHERE id=1").fetchone()[0])
 
 def attempts_today(c):
     return sum(c.execute("SELECT COUNT(*) FROM "+table+" WHERE attempted_at>=?",
-                         (now()[:10],)).fetchone()[0] for table in ("outbox","inbox"))
+                         (now()[:10],)).fetchone()[0] for table in ("outbox","inbox","followups"))
 
 def claim(c, daily_limit):
     # Commit reservation BEFORE SMTP. No blind retry after an ambiguous failure.

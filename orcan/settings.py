@@ -12,7 +12,9 @@ DEFAULTS={
     "IMAP_FOLDER":"INBOX","ORCAN_PUBLIC_URL":"","ORCAN_SENDER_FOOTER":"",
     "ORCAN_DAILY_LIMIT":"20","ORCAN_AUTO_REPLY":"false","ORCAN_AI_DRAFTS":"false",
     "OLLAMA_PORT":"11434","OLLAMA_MODEL":"qwen2.5:3b",
-    "ORCAN_OSM_ENABLED":"false","ORCAN_OSM_BBOX":""
+    "ORCAN_OSM_ENABLED":"false","ORCAN_OSM_BBOX":"",
+    "ORCAN_FOLLOWUP_ENABLED":"false","ORCAN_FOLLOWUP_DAYS":"4",
+    "ORCAN_FOLLOWUP_SUBJECT":"","ORCAN_FOLLOWUP_BODY":""
 }
 SECRET_KEYS={"SMTP_PASSWORD","IMAP_PASSWORD"}
 
@@ -66,13 +68,13 @@ def bbox(raw):
 def validate(key,v):
     if not isinstance(v,str) or len(v)>3000:
         raise ValueError("Invalid setting value")
-    if key not in SECRET_KEYS and key!="ORCAN_SENDER_FOOTER":
+    if key not in SECRET_KEYS and key not in ("ORCAN_SENDER_FOOTER","ORCAN_FOLLOWUP_BODY"):
         v=v.strip()
         if "\r" in v or "\n" in v:
             raise ValueError("Setting must be a single line")
     if key in ("SMTP_HOST","IMAP_HOST") and v and not re.fullmatch(r"[A-Za-z0-9.-]{1,253}",v):
         raise ValueError("Enter a hostname without protocol or path")
-    if key in ("SMTP_PORT","IMAP_PORT","OLLAMA_PORT","ORCAN_DAILY_LIMIT"):
+    if key in ("SMTP_PORT","IMAP_PORT","OLLAMA_PORT","ORCAN_DAILY_LIMIT","ORCAN_FOLLOWUP_DAYS"):
         try:
             n=int(v)
         except ValueError as exc:
@@ -80,13 +82,18 @@ def validate(key,v):
         if key=="ORCAN_DAILY_LIMIT":
             if not 0<=n<=1000:
                 raise ValueError("Daily limit must be 0 to 1000")
+        elif key=="ORCAN_FOLLOWUP_DAYS":
+            if not 3<=n<=30:
+                raise ValueError("Follow-up delay must be 3 to 30 days")
         elif not 1<=n<=65535:
             raise ValueError("Invalid port")
         v=str(n)
     if key=="SMTP_SECURITY" and v not in ("ssl","starttls"):
         raise ValueError("SMTP requires TLS")
-    if key in ("ORCAN_AUTO_REPLY","ORCAN_AI_DRAFTS","ORCAN_OSM_ENABLED") and v not in ("true","false"):
+    if key in ("ORCAN_AUTO_REPLY","ORCAN_AI_DRAFTS","ORCAN_OSM_ENABLED","ORCAN_FOLLOWUP_ENABLED") and v not in ("true","false"):
         raise ValueError("Use true or false")
+    if key=="ORCAN_FOLLOWUP_SUBJECT" and len(v)>200:
+        raise ValueError("Follow-up subject must be at most 200 characters")
     if key=="ORCAN_PUBLIC_URL" and v:
         u=urlsplit(v)
         if u.scheme!="https" or not u.hostname or u.username or u.password or u.query or u.fragment or u.path not in ("","/"):
@@ -123,6 +130,10 @@ def save(c,changes):
             raise ValueError("Set a discovery area or configure a local OSM extract")
         if not (os.getenv("ORCAN_OSM_ENDPOINT") or os.getenv("ORCAN_OSM_FILE")):
             raise ValueError("Configure an authorized OSM provider or extract in .env")
+    if current["ORCAN_FOLLOWUP_ENABLED"]=="true" and not all(current[k].strip() for k in ("ORCAN_FOLLOWUP_SUBJECT","ORCAN_FOLLOWUP_BODY")):
+        raise ValueError("Save an approved follow-up subject and body")
+    if current["ORCAN_FOLLOWUP_ENABLED"]=="false":
+        c.execute("UPDATE followups SET status='cancelled',error='disabled' WHERE status='queued'")
     for key,val in prepared.items():
         c.execute("INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,val))
     # Any configuration change pauses sending until the operator verifies and resumes.

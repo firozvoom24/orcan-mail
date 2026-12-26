@@ -6,10 +6,12 @@ import logging
 from email.message import EmailMessage
 from email.utils import make_msgid
 from urllib.parse import urlsplit
-from .core import db, init, claim, render, sending_paused, now
+from .core import db, init, claim, render, sending_paused, now, suppress
 from .inbox import poll, prepare_draft, deliver_reply
 from .discovery import run_discovery
 from .settings import snapshot, value, delivery_ready
+from .followup import schedule, deliver_followup
+from .connections import smtp_session
 
 log=logging.getLogger("orcan.worker")
 
@@ -28,27 +30,19 @@ def smtp_config():
     return cfg
 
 def transmit(cfg, msg):
-    ctx=ssl.create_default_context()
-    if cfg["security"]=="ssl":
-        client=smtplib.SMTP_SSL(cfg["SMTP_HOST"],cfg["port"],timeout=20,context=ctx)
-    else:
-        client=smtplib.SMTP(cfg["SMTP_HOST"],cfg["port"],timeout=20)
-    with client as s:
-        if cfg["security"]=="starttls":
-            s.ehlo()
-            s.starttls(context=ctx)
-            s.ehlo()
-        s.login(cfg["SMTP_USERNAME"],cfg["SMTP_PASSWORD"])
+    with smtp_session(cfg) as s:
         refused=s.send_message(msg)
         if refused:
             raise smtplib.SMTPRecipientsRefused(refused)
 
-def run_once():
+def run_once(*,inbox_fresh=False):
     cfg=smtp_config()
     if cfg is None:
         return False
     limit=max(0,min(int(value("ORCAN_DAILY_LIMIT")),1000))
     if deliver_reply(cfg, transmit, limit):
+        return True
+    if deliver_followup(cfg,transmit,limit,inbox_fresh=inbox_fresh):
         return True
     with db() as c:
         job=claim(c,limit)
@@ -63,6 +57,7 @@ def run_once():
         msg["Subject"]=render(job["subject"],job)
         msg["Message-ID"]=mid
         msg["List-Unsubscribe"]="<"+url+">"
+        msg["List-Unsubscribe-Post"]="List-Unsubscribe=One-Click"
         msg.set_content(render(job["body"],job)+"\n\n"+cfg["ORCAN_SENDER_FOOTER"]+"\nUnsubscribe: "+url)
         # Recheck suppression immediately before transport.
         with db() as c:
@@ -84,7 +79,9 @@ def run_once():
     with db() as c:
         c.execute("UPDATE outbox SET status=?,message_id=?,error=? WHERE id=?",(status,mid,error,job["id"]))
         if status=="bounced":
-            c.execute("UPDATE contacts SET suppressed=1 WHERE token=?",(job["token"],))
+            suppress(c,job["token"])
+        elif status=="accepted":
+            schedule(c,job["id"])
     return True
 
 def main():
@@ -113,7 +110,7 @@ def main():
                     with db() as c:
                         c.execute("UPDATE automation SET last_inbox_check=?,inbox_error=NULL WHERE id=1",(now(),))
             prepare_draft()
-            run_once()
+            run_once(inbox_fresh=inbox_configured)
         except Exception as exc:
             log.error("Worker failed: %s",type(exc).__name__)
         time.sleep(interval)

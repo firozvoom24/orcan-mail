@@ -14,7 +14,9 @@ A small, self-hosted business marketing application for Orcan AI Commerce. All g
 - First-party confirmed-opt-in intake endpoint and offline business support without a website.
 - OpenStreetMap business directory adapter (local extract or authorized Overpass provider) with scheduled discovery and source attribution.
 - Dashboard SMTP, IMAP, AI, sending limit and discovery configuration, with encrypted stored passwords.
-- Timed follow-ups and broad web search remain pending.
+- Optional single timed follow-up for permissioned contacts, with a configurable approved template, shared sending cap and cancellation on inbound messages.
+- Standard matched delivery-status notification handling and non-sending SMTP/IMAP/Ollama connection checks.
+- Broad web search remains pending.
 
 ## Local setup (Python 3.11+)
 ```sh
@@ -56,3 +58,10 @@ To discover local online/offline businesses, configure ORCAN_OSM_FILE (an Overpa
 Discovery runs appear in the dashboard. The worker uses the configured interval (minimum 300 seconds); an API failure is recorded and retried on the next interval, not in a tight loop.
 
 Deployment examples are in deploy/. Use a dedicated application directory, service account, protected .env, HTTPS and backups. Do not merge or enable sending until local integration tests and provider configuration are verified.
+
+## V4 follow-up and connection checks
+Use Settings to configure an approved follow-up subject/body and a 3–30 day delay, then enable automatic follow-up only if permission covers reminders. This schedules at most one reminder after a new introduction is accepted by SMTP; existing accepted introductions are not enrolled retroactively. The template and due time are snapshotted at scheduling. Turning follow-up off cancels queued reminders; turning it on does not recreate them. Any incoming message from the same contact, opt-out, permanent bounce or correlated delayed DSN stops the reminder. The worker must complete its IMAP poll before dispatching a due reminder. Initial, reply and follow-up attempts share the daily cap. Ambiguous SMTP outcomes remain for review, not blind retry.
+
+Standard multipart/report delivery-status reports are correlated using the exact original outgoing Message-ID and exact recipient. Matched permanent failures suppress the contact; matched delays cancel the reminder. Nonstandard/unmatched reports need review; this is not comprehensive delivery confirmation. SMTP accepted is not delivered. One-click unsubscribe headers are included; the SMTP provider must apply appropriate DKIM signing to satisfy receiver requirements.
+
+Settings includes SMTP TLS/login, read-only IMAP access and local Ollama model checks. They use saved settings and do not send email, change a mailbox or invoke inference. These checks do not prove delivery or production readiness.
