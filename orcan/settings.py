@@ -117,6 +117,17 @@ def validate(key,v):
         raise ValueError("Invalid local model name")
     return v
 
+def revision(c=None):
+    if c is None:
+        with db() as conn:
+            return revision(conn)
+    row=c.execute("SELECT value FROM agent_state WHERE key='settings_revision'").fetchone()
+    return int(row[0]) if row else 0
+
+def current_revision(c,cfg):
+    # Direct transport unit tests may omit the revision. Production transport always sets it.
+    return "settings_revision" not in cfg or revision(c)==cfg["settings_revision"]
+
 def save(c,changes):
     if set(changes)-set(DEFAULTS):
         raise ValueError("Unknown setting")
@@ -147,6 +158,7 @@ def save(c,changes):
         c.execute("INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,val))
     # Any configuration change pauses sending until the operator verifies and resumes.
     c.execute("UPDATE automation SET paused=1,last_inbox_check=NULL,inbox_error=NULL WHERE id=1")
+    c.execute("INSERT INTO agent_state VALUES ('settings_revision','1') ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(value AS INTEGER)+1 AS TEXT)")
 
 def delivery_ready(values):
     required=("SMTP_HOST","SMTP_USERNAME","SMTP_PASSWORD","SMTP_FROM","IMAP_HOST",

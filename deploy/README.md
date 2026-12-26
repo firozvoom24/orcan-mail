@@ -13,3 +13,11 @@ This is an isolated service and does not replace any existing Orcan backend.
 
 ## Consolidated release setup
 For optional web discovery, run a separately managed authorized SearXNG service with JSON enabled; configure ORCAN_SEARCH_ENDPOINT in the protected environment and enable search phrases from the dashboard. No bundled search server is installed automatically. For consent sync, place a confirmed first-party event export in a directory readable by the worker, set ORCAN_CONSENT_FILE, and replace the file atomically. Keep both sources outside Git and do not use purchased or scraped addresses. Monitor the dashboard heartbeat, inbox and daily attempts. The online backup module can be run by the service account against the database; keep backups private and do not restore over a running service.
+
+
+## Fresh installation shortcut
+From a reviewed checkout on Ubuntu with Python venv support:
+```sh
+sudo bash deploy/install.sh
+```
+The script refuses to overwrite existing application, data, environment or systemd files. It does not install system packages, configure DNS, modify Nginx or enable live sending. It creates an isolated service account, generates credentials locally and starts web/worker plus a daily private backup timer (retains 14 recent backups). If interrupted, inspect and reconcile the partial installation; do not rerun blindly. See upgrade.md for existing installations. Keep an encrypted off-server backup of the database and encryption key separately; local backups do not protect against host loss.

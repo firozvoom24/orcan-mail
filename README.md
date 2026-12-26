@@ -76,3 +76,14 @@ Settings includes SMTP TLS/login, read-only IMAP access and local Ollama model c
 - FAQ aliases allow approved variants including Hindi/English questions to use the existing approved automatic answers. Optional semantic FAQ matching through Ollama selects only an approved answer for a draft; unknown messages remain AI drafts requiring review. HTML-only incoming email text can be read without executing HTML. The model does not decide recipients, pricing or arbitrary sending actions.
 - Backup: run python -m orcan.backup /private/backups/orcan-YYYY-MM-DD.sqlite3 with the same database environment and service permissions. It makes a consistent online copy, checks integrity and refuses to overwrite. Preserve the encryption key separately and verify restore on an isolated instance.
 - Before launch: configure data source authorization, sender identity, verified opt-ins, HTTPS, mail authentication and Ollama; test with a dedicated mailbox. Worker is single-process. Search source coverage and real-world reply matching depend on available data and the model. Live sending remains disabled by default.
+
+
+## Production-readiness release
+- A single-worker OS lock prevents accidental concurrent workers. Startup moves interrupted SMTP attempts to review, never back to the automatic queue.
+- Every worker-driven send requires a successful complete IMAP poll with unchanged settings revision. Settings updates pause delivery. A message already handed to a provider cannot be recalled.
+- The dashboard now exposes paginated contact and queue views, cancellation of pending messages, permanent suppression and administrative activity without exposing tokens or passwords.
+- Nonce-based script policy, frame protection and no-store responses are applied by the web server. The systemd web service suppresses access logs (including unsubscribe tokens).
+- Fresh isolated Ubuntu install script, backup timer and upgrade/rollback instructions are included under deploy/.
+- API integration tests cover authentication, permissions, one-click unsubscribe, queue controls and crash recovery. Use `pip install -r requirements-dev.txt` for tests.
+
+Live provider, browser usability and Civo deployment validation are still required. All discovery sources remain separate from permissioned email enrollment. No mass unsolicited outreach is enabled.

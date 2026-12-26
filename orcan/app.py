@@ -13,6 +13,7 @@ from .settings import snapshot, save, delivery_ready
 from .connections import check
 from .consent import apply_event
 from .state import get_state, daily_activity
+from .operations import QUEUES, queue_page, cancel_pending, contacts_page, suppress_contact, recent_operations, record
 import json
 
 @asynccontextmanager
@@ -24,6 +25,21 @@ async def lifespan(app):
 
 app = FastAPI(title="Orcan Mail", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 basic = HTTPBasic()
+
+@app.middleware("http")
+async def response_security(request: Request, call_next):
+    request.state.csp_nonce=secrets.token_urlsafe(24)
+    response=await call_next(request)
+    response.headers["Cache-Control"]="no-store"
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["X-Frame-Options"]="DENY"
+    response.headers["Referrer-Policy"]="no-referrer"
+    response.headers["Content-Security-Policy"]=(
+        "default-src 'none'; script-src 'nonce-"+request.state.csp_nonce+"'; "
+        "style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; "
+        "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    )
+    return response
 
 def admin(credentials: HTTPBasicCredentials = Depends(basic)):
     if not (secrets.compare_digest(credentials.username.encode(), b"admin") and
@@ -69,11 +85,17 @@ class Template(BaseModel):
         return v
 
 @app.get("/",response_class=HTMLResponse,dependencies=[Depends(admin)])
-def home():
-    return Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+def home(request: Request):
+    html=Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+    return html.replace("<script>","<script nonce='"+request.state.csp_nonce+"'>")
 
 @app.get("/health")
 def health():
+    try:
+        with db() as c:
+            c.execute("SELECT 1 FROM automation WHERE id=1").fetchone()
+    except Exception:
+        raise HTTPException(503,"Service unavailable")
     return {"status":"ok"}
 
 @app.get("/api/dashboard",dependencies=[Depends(admin)])
@@ -186,6 +208,7 @@ def pause(data: Pause):
             if not ready:
                 raise HTTPException(409,"Configure SMTP, IMAP, sender footer and HTTPS URL first")
         c.execute("UPDATE automation SET paused=? WHERE id=1",(int(data.paused),))
+        record(c,"pause_sending" if data.paused else "resume_sending","automation")
     return {"paused":data.paused}
 
 @app.post("/api/inbox/{item_id}/approve",dependencies=[Depends(write_guard)])
@@ -235,6 +258,7 @@ def write_settings(data: SettingsPatch):
     try:
         with db() as c:
             save(c,data.values)
+            record(c,"update_settings","configuration")
     except ValueError as exc:
         raise HTTPException(422,str(exc))
     return {"saved":True,"paused":True}
@@ -277,3 +301,53 @@ def intake_event(event: dict,request: Request):
     except ValueError as exc:
         raise HTTPException(422,str(exc))
     return {"outcome":outcome}
+
+
+@app.get("/api/queue",dependencies=[Depends(admin)])
+def view_queue(kind: str="introduction",status: str="",offset: int=0,limit: int=50):
+    valid={"","queued","sending","accepted","review","cancelled","bounced","new","draft","ignored"}
+    if kind not in QUEUES or status not in valid or offset<0 or not 1<=limit<=100:
+        raise HTTPException(422,"Invalid queue filter")
+    with db() as c:
+        return queue_page(c,kind,status,offset,limit)
+
+@app.post("/api/queue/{kind}/{item_id}/cancel",dependencies=[Depends(write_guard)])
+def cancel_queue_item(kind: str,item_id: int):
+    if kind not in QUEUES:
+        raise HTTPException(404,"Unknown queue")
+    with db() as c:
+        if not cancel_pending(c,kind,item_id):
+            raise HTTPException(409,"Only pending queued messages can be cancelled")
+    return {"cancelled":True}
+
+@app.get("/api/contacts",dependencies=[Depends(admin)])
+def list_contacts(q: str="",offset: int=0,limit: int=50):
+    if len(q)>200 or offset<0 or not 1<=limit<=100:
+        raise HTTPException(422,"Invalid search or pagination")
+    with db() as c:
+        return contacts_page(c,q,offset,limit)
+
+@app.post("/api/contacts/{contact_id}/suppress",dependencies=[Depends(write_guard)])
+def block_contact(contact_id: int):
+    with db() as c:
+        if not suppress_contact(c,contact_id):
+            raise HTTPException(404,"Contact not found")
+    return {"suppressed":True}
+
+@app.get("/api/operations",dependencies=[Depends(admin)])
+def operations():
+    with db() as c:
+        cfg=snapshot(c)
+        agent=get_state(c)
+        template=c.execute("SELECT subject,body FROM templates WHERE id=1").fetchone()
+        age=agent["heartbeat_age_seconds"]
+        readiness={
+            "database":True,
+            "worker_active":age is not None and age<=180,
+            "mailbox_configured":delivery_ready(cfg),
+            "template_configured":bool(template["subject"].strip() and template["body"].strip()),
+            "master_send_enabled":os.getenv("ORCAN_SEND_ENABLED","false").lower()=="true",
+            "paused":bool(c.execute("SELECT paused FROM automation WHERE id=1").fetchone()[0]),
+            "last_inbox_check":c.execute("SELECT last_inbox_check FROM automation WHERE id=1").fetchone()[0]
+        }
+        return {"readiness":readiness,"events":recent_operations(c)}

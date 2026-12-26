@@ -4,7 +4,7 @@ from email.message import EmailMessage
 from email.utils import make_msgid
 import smtplib
 from .core import db, now, attempts_today, sending_paused, render, suppress
-from .settings import snapshot
+from .settings import snapshot, current_revision
 
 def stop_reminder(c,contact_id,reason="incoming_message"):
     c.execute("""UPDATE followups SET status='cancelled',error=?
@@ -73,7 +73,7 @@ def deliver_followup(cfg,transmit,limit,*,inbox_fresh=False):
             if snapshot(c)["ORCAN_FOLLOWUP_ENABLED"]!="true" or not eligible(c,row["contact_id"],row["parent_id"]):
                 c.execute("UPDATE followups SET status='cancelled',error='no_longer_eligible' WHERE id=?",(row["id"],))
                 return True
-            if sending_paused(c):
+            if sending_paused(c) or not current_revision(c,cfg):
                 c.execute("UPDATE followups SET status='queued',attempted_at=NULL WHERE id=?",(row["id"],))
                 return True
             c.execute("UPDATE followups SET message_id=? WHERE id=?",(mid,row["id"]))

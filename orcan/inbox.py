@@ -15,7 +15,7 @@ from email.message import EmailMessage
 from email.utils import getaddresses, make_msgid
 from urllib.request import Request, urlopen
 from .core import db, now, suppress, sending_paused, attempts_today
-from .settings import snapshot, value
+from .settings import snapshot, value, current_revision
 from .followup import stop_reminder
 from .delivery_status import handle_dsn
 
@@ -268,7 +268,7 @@ def deliver_reply(cfg,transmit,limit):
             if blocked:
                 c.execute("UPDATE inbox SET status='cancelled' WHERE id=?",(row["id"],))
                 return True
-            if sending_paused(c):
+            if sending_paused(c) or not current_revision(c,cfg):
                 c.execute("UPDATE inbox SET status='queued',attempted_at=NULL WHERE id=?",(row["id"],))
                 return True
             c.execute("UPDATE inbox SET outgoing_id=? WHERE id=?",(mid,row["id"]))

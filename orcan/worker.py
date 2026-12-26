@@ -9,22 +9,29 @@ from urllib.parse import urlsplit
 from .core import db, init, claim, render, sending_paused, now, suppress
 from .inbox import poll, prepare_draft, deliver_reply
 from .discovery import run_discovery
-from .settings import snapshot, value, delivery_ready
+from .settings import snapshot, value, delivery_ready, revision, current_revision
 from .followup import schedule, deliver_followup
 from .connections import smtp_session
 from .consent import sync_file
 from .state import set_state
+from .operations import worker_lock, recover_interrupted
 
 log=logging.getLogger("orcan.worker")
 
-def smtp_config():
+def smtp_config(expected_revision=None):
     if os.getenv("ORCAN_SEND_ENABLED","false").lower()!="true":
         return None
-    settings=snapshot(include_secrets=True)
+    with db() as c:
+        c.execute("BEGIN")
+        settings=snapshot(c,include_secrets=True)
+        configured_revision=revision(c)
+    if expected_revision is not None and configured_revision!=expected_revision:
+        return None
     if not delivery_ready(settings):
         raise ValueError("Live SMTP and IMAP settings, HTTPS URL and sender footer required")
     cfg={k:settings[k] for k in ("SMTP_HOST","SMTP_USERNAME","SMTP_PASSWORD","SMTP_FROM",
                                  "ORCAN_PUBLIC_URL","ORCAN_SENDER_FOOTER")}
+    cfg["settings_revision"]=configured_revision
     cfg["port"]=int(settings["SMTP_PORT"])
     cfg["security"]=settings["SMTP_SECURITY"]
     if cfg["security"] not in ("ssl","starttls"):
@@ -37,8 +44,11 @@ def transmit(cfg, msg):
         if refused:
             raise smtplib.SMTPRecipientsRefused(refused)
 
-def run_once(*,inbox_fresh=False):
-    cfg=smtp_config()
+def run_once(*,inbox_fresh=False,mailbox_revision=None):
+    # All outgoing traffic requires a completed poll of the current mailbox configuration.
+    if not inbox_fresh or mailbox_revision is None:
+        return False
+    cfg=smtp_config(mailbox_revision)
     if cfg is None:
         return False
     limit=max(0,min(int(value("ORCAN_DAILY_LIMIT")),1000))
@@ -67,7 +77,7 @@ def run_once(*,inbox_fresh=False):
             if suppressed:
                 c.execute("UPDATE outbox SET status='cancelled' WHERE id=?",(job["id"],))
                 return True
-            if sending_paused(c):
+            if sending_paused(c) or not current_revision(c,cfg):
                 c.execute("UPDATE outbox SET status='queued',attempted_at=NULL WHERE id=?",(job["id"],))
                 return True
             c.execute("UPDATE outbox SET message_id=? WHERE id=?",(mid,job["id"]))
@@ -88,7 +98,13 @@ def run_once(*,inbox_fresh=False):
 
 def main():
     logging.basicConfig(level=logging.INFO)
-    init()
+    with worker_lock():
+        init()
+        recovered=recover_interrupted()
+        log.info("Interrupted deliveries moved to review: %s",recovered)
+        run_loop()
+
+def run_loop():
     next_discovery=0.0
     interval=max(10,int(os.getenv("ORCAN_WORKER_INTERVAL","60")))
     discovery_interval=max(300,int(os.getenv("ORCAN_DISCOVERY_INTERVAL","3600")))
@@ -107,6 +123,7 @@ def main():
                 results=sync_file()
                 set_state(last_consent_sync=now(),last_consent_result=repr(results))
             set_state(heartbeat=now(),stage="inbox")
+            mailbox_revision=revision()
             inbox_configured=bool(value("IMAP_HOST"))
             if inbox_configured:
                 try:
@@ -117,11 +134,14 @@ def main():
                     raise
                 else:
                     with db() as c:
+                        c.execute("BEGIN IMMEDIATE")
+                        if revision(c)!=mailbox_revision:
+                            raise RuntimeError("Mailbox settings changed; poll again")
                         c.execute("UPDATE automation SET last_inbox_check=?,inbox_error=NULL WHERE id=1",(now(),))
             set_state(heartbeat=now(),stage="ai")
             prepare_draft()
             set_state(heartbeat=now(),stage="sending")
-            run_once(inbox_fresh=inbox_configured)
+            run_once(inbox_fresh=inbox_configured,mailbox_revision=mailbox_revision)
         except Exception as exc:
             set_state(heartbeat=now(),stage="error",last_error=type(exc).__name__)
             log.error("Worker failed: %s",type(exc).__name__)

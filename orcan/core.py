@@ -85,6 +85,11 @@ def init():
         CREATE TABLE IF NOT EXISTS agent_state (
             key TEXT PRIMARY KEY, value TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS operations_log (
+            id INTEGER PRIMARY KEY, action TEXT NOT NULL, target TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_operations_created ON operations_log(created_at);
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY, value TEXT NOT NULL
         );
@@ -106,6 +111,11 @@ def init():
             UNIQUE(mailbox, validity, uid), UNIQUE(sender,message_id)
         );
         CREATE INDEX IF NOT EXISTS idx_inbox_sender ON inbox(sender COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS idx_outbox_status ON outbox(status,id);
+        CREATE INDEX IF NOT EXISTS idx_inbox_status ON inbox(status,id);
+        CREATE INDEX IF NOT EXISTS idx_outbox_attempt ON outbox(attempted_at);
+        CREATE INDEX IF NOT EXISTS idx_inbox_attempt ON inbox(attempted_at);
+        CREATE INDEX IF NOT EXISTS idx_followups_attempt ON followups(attempted_at);
         """)
         c.execute("INSERT OR IGNORE INTO templates VALUES (1, '', '', ?)", (now(),))
 
