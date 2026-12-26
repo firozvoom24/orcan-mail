@@ -1,0 +1,23 @@
+[Unit]
+Description=Orcan Mail background worker
+After=network-online.target orcan-mail-web.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=orcanmail
+Group=orcanmail
+WorkingDirectory=/opt/orcan-mail
+EnvironmentFile=/etc/orcan-mail/orcan-mail.env
+ExecStart=/opt/orcan-mail/.venv/bin/python -m orcan.worker
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/orcan-mail
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -65,6 +65,14 @@ def init():
             inbox_error TEXT
         );
         INSERT OR IGNORE INTO automation(id) VALUES (1);
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY, value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS discovery_runs (
+            id INTEGER PRIMARY KEY, source TEXT NOT NULL,
+            status TEXT NOT NULL, added INTEGER NOT NULL DEFAULT 0,
+            error TEXT, created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS inbox_cursor (
             mailbox TEXT PRIMARY KEY, validity TEXT NOT NULL, last_uid INTEGER NOT NULL
         );

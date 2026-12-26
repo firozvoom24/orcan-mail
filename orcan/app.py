@@ -9,6 +9,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from .core import db, init, enroll, suppress, now
 from .inbox import approve_draft
+from .settings import snapshot, save, delivery_ready
 import json
 
 @asynccontextmanager
@@ -86,6 +87,7 @@ def dashboard():
                     ORDER BY o.id DESC LIMIT 100""")],
                 "template":dict(c.execute("SELECT subject,body FROM templates WHERE id=1").fetchone()),
                 "automation": automation_state(c),
+                "discovery_runs":[dict(x) for x in c.execute("SELECT source,status,added,error,created_at FROM discovery_runs ORDER BY id DESC LIMIT 15")],
                 "inbox_counts": dict(c.execute("SELECT status,COUNT(*) FROM inbox GROUP BY status").fetchall()),
                 "inbox":[dict(x) for x in c.execute("""SELECT id,sender,subject,body,reply,status,created_at,
                     CASE WHEN contact_id IS NOT NULL THEN 1 ELSE 0 END AS linked
@@ -137,9 +139,11 @@ def automation_state(c):
     row=dict(c.execute("SELECT paused,knowledge,faqs,last_inbox_check,inbox_error FROM automation WHERE id=1").fetchone())
     row["faqs"]=json.loads(row["faqs"])
     row["paused"]=bool(row["paused"])
-    row["imap_configured"]=all(os.getenv(k) for k in ("IMAP_HOST","IMAP_USERNAME","IMAP_PASSWORD"))
-    row["auto_reply_enabled"]=os.getenv("ORCAN_AUTO_REPLY","false").lower()=="true"
-    row["ai_drafts_enabled"]=os.getenv("ORCAN_AI_DRAFTS","false").lower()=="true"
+    config=snapshot(c)
+    row["imap_configured"]=all(config[k] for k in ("IMAP_HOST","IMAP_USERNAME","IMAP_PASSWORD"))
+    row["auto_reply_enabled"]=config["ORCAN_AUTO_REPLY"].lower()=="true"
+    row["ai_drafts_enabled"]=config["ORCAN_AI_DRAFTS"].lower()=="true"
+    row["osm_enabled"]=config["ORCAN_OSM_ENABLED"].lower()=="true"
     return row
 
 @app.put("/api/knowledge",dependencies=[Depends(write_guard)])
@@ -154,6 +158,13 @@ def pause(data: Pause):
     if not data.paused and os.getenv("ORCAN_SEND_ENABLED","false").lower()!="true":
         raise HTTPException(409,"Enable sending in server configuration first")
     with db() as c:
+        if not data.paused:
+            try:
+                ready=delivery_ready(snapshot(c,include_secrets=True))
+            except ValueError as exc:
+                raise HTTPException(409,str(exc))
+            if not ready:
+                raise HTTPException(409,"Configure SMTP, IMAP, sender footer and HTTPS URL first")
         c.execute("UPDATE automation SET paused=? WHERE id=1",(int(data.paused),))
     return {"paused":data.paused}
 
@@ -184,3 +195,24 @@ def intake(contact: Contact, request: Request):
     with db() as c:
         added=enroll(c,contact.name,contact.website,contact.source,str(contact.email),contact.permission_evidence)
     return {"added":added}
+
+
+class SettingsPatch(BaseModel):
+    values: dict[str,str] = Field(max_length=20)
+
+@app.get("/api/settings",dependencies=[Depends(admin)])
+def read_settings():
+    with db() as c:
+        return {"values":snapshot(c),
+                "osm_provider_configured":bool(os.getenv("ORCAN_OSM_ENDPOINT") or os.getenv("ORCAN_OSM_FILE")),
+                "settings_key_configured":bool(os.getenv("ORCAN_SETTINGS_KEY")),
+                "live_send_switch":os.getenv("ORCAN_SEND_ENABLED","false").lower()=="true"}
+
+@app.put("/api/settings",dependencies=[Depends(write_guard)])
+def write_settings(data: SettingsPatch):
+    try:
+        with db() as c:
+            save(c,data.values)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc))
+    return {"saved":True,"paused":True}

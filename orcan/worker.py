@@ -8,19 +8,21 @@ from email.utils import make_msgid
 from urllib.parse import urlsplit
 from .core import db, init, claim, render, sending_paused, now
 from .inbox import poll, prepare_draft, deliver_reply
-from .discovery import discover
+from .discovery import run_discovery
+from .settings import snapshot, value, delivery_ready
 
 log=logging.getLogger("orcan.worker")
 
 def smtp_config():
     if os.getenv("ORCAN_SEND_ENABLED","false").lower()!="true":
         return None
-    cfg={k:os.getenv(k,"").strip() for k in ("SMTP_HOST","SMTP_USERNAME","SMTP_PASSWORD","SMTP_FROM",
-                                             "ORCAN_PUBLIC_URL","ORCAN_SENDER_FOOTER")}
-    if not all(cfg.values()) or urlsplit(cfg["ORCAN_PUBLIC_URL"]).scheme!="https":
-        raise ValueError("Live SMTP settings, HTTPS URL and sender footer required")
-    cfg["port"]=int(os.getenv("SMTP_PORT","587"))
-    cfg["security"]=os.getenv("SMTP_SECURITY","starttls")
+    settings=snapshot(include_secrets=True)
+    if not delivery_ready(settings):
+        raise ValueError("Live SMTP and IMAP settings, HTTPS URL and sender footer required")
+    cfg={k:settings[k] for k in ("SMTP_HOST","SMTP_USERNAME","SMTP_PASSWORD","SMTP_FROM",
+                                 "ORCAN_PUBLIC_URL","ORCAN_SENDER_FOOTER")}
+    cfg["port"]=int(settings["SMTP_PORT"])
+    cfg["security"]=settings["SMTP_SECURITY"]
     if cfg["security"] not in ("ssl","starttls"):
         raise ValueError("SMTP TLS required")
     return cfg
@@ -45,7 +47,7 @@ def run_once():
     cfg=smtp_config()
     if cfg is None:
         return False
-    limit=max(0,min(int(os.getenv("ORCAN_DAILY_LIMIT","20")),1000))
+    limit=max(0,min(int(value("ORCAN_DAILY_LIMIT")),1000))
     if deliver_reply(cfg, transmit, limit):
         return True
     with db() as c:
@@ -94,12 +96,12 @@ def main():
     while True:
         if time.monotonic()>=next_discovery:
             try:
-                log.info("New businesses: %s",discover())
+                log.info("New businesses: %s",run_discovery())
             except Exception as exc:
                 log.error("Discovery failed: %s",type(exc).__name__)
             next_discovery=time.monotonic()+discovery_interval
         try:
-            inbox_configured=bool(os.getenv("IMAP_HOST"))
+            inbox_configured=bool(value("IMAP_HOST"))
             if inbox_configured:
                 try:
                     poll()

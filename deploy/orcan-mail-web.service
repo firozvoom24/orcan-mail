@@ -1,0 +1,22 @@
+[Unit]
+Description=Orcan Mail web dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=orcanmail
+Group=orcanmail
+WorkingDirectory=/opt/orcan-mail
+EnvironmentFile=/etc/orcan-mail/orcan-mail.env
+ExecStart=/opt/orcan-mail/.venv/bin/uvicorn orcan.app:app --host 127.0.0.1 --port 8014
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/orcan-mail
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

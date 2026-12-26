@@ -12,7 +12,9 @@ A small, self-hosted business marketing application for Orcan AI Commerce. All g
 - Exact FAQ questions can receive a preapproved answer automatically; Ollama drafts other answers for review. No autonomous free-form model sending.
 - Dashboard sending pause/resume, knowledge editor, inbox and counts.
 - First-party confirmed-opt-in intake endpoint and offline business support without a website.
-- Open internet business search and timed follow-ups are not implemented yet.
+- OpenStreetMap business directory adapter (local extract or authorized Overpass provider) with scheduled discovery and source attribution.
+- Dashboard SMTP, IMAP, AI, sending limit and discovery configuration, with encrypted stored passwords.
+- Timed follow-ups and broad web search remain pending.
 
 ## Local setup (Python 3.11+)
 ```sh
@@ -45,3 +47,12 @@ Add approved product facts and exact question/answer pairs from the dashboard. S
 The optional POST /api/intake endpoint accepts the same contact JSON as /api/contacts, with X-Orcan-Intake-Key matching the server-side ORCAN_INTAKE_KEY (at least 32 characters). Call it only from your trusted backend after genuine confirmed opt-in. Keep the key out of public pages. A business without a website may use an empty website field; offline records deduplicate on business name + source, so use a stable source identifier to distinguish different businesses with the same name.
 
 V2 limitations: no full delivery-status notification processing; no internet-wide autonomous discovery, timed follow-ups or settings UI for secrets. The first-party intake is not a public subscription form. Do not expose the admin dashboard or credentials without HTTPS, access controls and backups. Validate SMTP, IMAP and AI against a test mailbox before enabling live sending.
+
+## V3 settings and business discovery
+Generate ORCAN_SETTINGS_KEY with the command in .env.example and keep it separate from database backups. The dashboard stores mailbox passwords using Fernet; passwords are never returned in the settings API. Empty password inputs preserve previously configured values. Non-secret fields can be edited in the dashboard; saved values override .env defaults. Saving pauses sending. ORCAN_SEND_ENABLED remains an environment-only master switch. Live delivery requires a configured dedicated IMAP mailbox, SMTP account, HTTPS URL and sender address/footer.
+
+To discover local online/offline businesses, configure ORCAN_OSM_FILE (an Overpass JSON extract) or ORCAN_OSM_ENDPOINT (an HTTPS Overpass provider which explicitly permits your workload, including a self-hosted instance). Then turn on OpenStreetMap discovery in Settings and supply a local bounding box in south,west,north,east order for remote queries. Each scheduled query is limited to a local area and 2000 results; it does not provide complete coverage. Do not use a shared public Overpass instance for scheduled commercial workloads. OpenStreetMap data © OpenStreetMap contributors, licensed under ODbL: https://www.openstreetmap.org/copyright. Observe attribution and share-alike obligations if distributing the data. The adapter imports only business names, websites (when available) and source IDs; it does not scrape contact details or automatically enroll discovered listings. Confirmed permission is still required for email enrollment. The same business can have multiple locations; current website deduplication can collapse some of them.
+
+Discovery runs appear in the dashboard. The worker uses the configured interval (minimum 300 seconds); an API failure is recorded and retried on the next interval, not in a tight loop.
+
+Deployment examples are in deploy/. Use a dedicated application directory, service account, protected .env, HTTPS and backups. Do not merge or enable sending until local integration tests and provider configuration are verified.
