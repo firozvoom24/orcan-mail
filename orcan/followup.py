@@ -5,6 +5,7 @@ from email.utils import make_msgid
 import smtplib
 from .core import db, now, attempts_today, sending_paused, render, suppress
 from .settings import snapshot, current_revision
+from .design import html_email
 
 def stop_reminder(c,contact_id,reason="incoming_message"):
     c.execute("""UPDATE followups SET status='cancelled',error=?
@@ -68,7 +69,9 @@ def deliver_followup(cfg,transmit,limit,*,inbox_fresh=False):
         url=cfg["ORCAN_PUBLIC_URL"].rstrip("/")+"/unsubscribe/"+row["token"]
         msg["List-Unsubscribe"]="<"+url+">"
         msg["List-Unsubscribe-Post"]="List-Unsubscribe=One-Click"
-        msg.set_content(render(row["body"],row)+"\n\n"+cfg["ORCAN_SENDER_FOOTER"]+"\nUnsubscribe: "+url)
+        body=render(row["body"],row)
+        msg.set_content(body+"\n\n"+cfg["ORCAN_SENDER_FOOTER"]+"\nUnsubscribe: "+url)
+        msg.add_alternative(html_email(body,"followup",cfg["ORCAN_SENDER_FOOTER"],url),subtype="html")
         with db() as c:
             if snapshot(c)["ORCAN_FOLLOWUP_ENABLED"]!="true" or not eligible(c,row["contact_id"],row["parent_id"]):
                 c.execute("UPDATE followups SET status='cancelled',error='no_longer_eligible' WHERE id=?",(row["id"],))

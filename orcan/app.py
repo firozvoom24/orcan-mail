@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 from fastapi import FastAPI, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from .core import db, init, enroll, suppress, now
@@ -14,6 +14,8 @@ from .connections import check
 from .consent import apply_event
 from .state import get_state, daily_activity
 from .operations import QUEUES, queue_page, cancel_pending, contacts_page, suppress_contact, recent_operations, record
+from .auth import COOKIE, TTL, valid_session, password_valid, login, logout
+from .design import DESIGNS
 import json
 
 @asynccontextmanager
@@ -24,7 +26,7 @@ async def lifespan(app):
     yield
 
 app = FastAPI(title="Orcan Mail", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-basic = HTTPBasic()
+basic = HTTPBasic(auto_error=False)
 
 @app.middleware("http")
 async def response_security(request: Request, call_next):
@@ -41,10 +43,12 @@ async def response_security(request: Request, call_next):
     )
     return response
 
-def admin(credentials: HTTPBasicCredentials = Depends(basic)):
-    if not (secrets.compare_digest(credentials.username.encode(), b"admin") and
-            secrets.compare_digest(credentials.password.encode(), os.environ["ORCAN_ADMIN_PASSWORD"].encode())):
-        raise HTTPException(401, "Invalid credentials", headers={"WWW-Authenticate":"Basic"})
+def authenticated(request,credentials):
+    return valid_session(request.cookies.get(COOKIE)) or bool(credentials and password_valid(credentials.username,credentials.password))
+
+def admin(request: Request,credentials: HTTPBasicCredentials | None=Depends(basic)):
+    if not authenticated(request,credentials):
+        raise HTTPException(401,"Sign in required")
 
 def write_guard(request: Request, _: None = Depends(admin)):
     # Browser cross-origin forms cannot supply this header.
@@ -77,6 +81,13 @@ class Contact(BaseModel):
 class Template(BaseModel):
     subject: str = Field(min_length=1,max_length=200)
     body: str = Field(min_length=1,max_length=10000)
+    style: str = "plain"
+    @field_validator("style")
+    @classmethod
+    def style_valid(cls,v):
+        if v!="plain" and v not in DESIGNS:
+            raise ValueError("Unknown design")
+        return v
     @field_validator("subject")
     @classmethod
     def subject_valid(cls,v):
@@ -84,7 +95,7 @@ class Template(BaseModel):
             raise ValueError("Invalid subject")
         return v
 
-@app.get("/",response_class=HTMLResponse,dependencies=[Depends(admin)])
+@app.get("/",response_class=HTMLResponse)
 def home(request: Request):
     html=Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
     return html.replace("<script>","<script nonce='"+request.state.csp_nonce+"'>")
@@ -110,7 +121,7 @@ def dashboard():
                 "activity":[dict(x) for x in c.execute("""SELECT b.name,ct.email,o.status,o.attempted_at
                     FROM outbox o JOIN contacts ct ON ct.id=o.contact_id JOIN businesses b ON b.id=ct.business_id
                     ORDER BY o.id DESC LIMIT 100""")],
-                "template":dict(c.execute("SELECT subject,body FROM templates WHERE id=1").fetchone()),
+                "template":dict(c.execute("SELECT t.subject,t.body,d.style FROM templates t JOIN template_design d ON t.id=d.id WHERE t.id=1").fetchone()),
                 "automation": automation_state(c),
                 "agent":get_state(c),
                 "daily":daily_activity(c),
@@ -137,6 +148,7 @@ def update_template(template: Template):
     with db() as c:
         c.execute("UPDATE templates SET subject=?,body=?,updated_at=? WHERE id=1",
                   (template.subject,template.body,now()))
+        c.execute("UPDATE template_design SET style=? WHERE id=1",(template.style,))
     return {"saved":True}
 
 @app.get("/unsubscribe/{token}",response_class=HTMLResponse)
@@ -351,3 +363,33 @@ def operations():
             "last_inbox_check":c.execute("SELECT last_inbox_check FROM automation WHERE id=1").fetchone()[0]
         }
         return {"readiness":readiness,"events":recent_operations(c)}
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1,max_length=100)
+    password: str = Field(min_length=1,max_length=512)
+
+@app.get("/api/session")
+def session_status(request: Request,credentials: HTTPBasicCredentials | None=Depends(basic)):
+    return {"authenticated":authenticated(request,credentials)}
+
+@app.post("/api/session/login")
+def session_login(data: LoginRequest,request: Request):
+    if request.headers.get("X-Orcan-Request")!="1":
+        raise HTTPException(403,"Request header required")
+    outcome,token=login(data.username,data.password,request.client.host if request.client else "unknown")
+    if outcome=="limited":
+        raise HTTPException(429,"Too many attempts. Try again in five minutes.")
+    if outcome!="ok":
+        raise HTTPException(401,"Invalid username or password")
+    logout(request.cookies.get(COOKIE))
+    response=JSONResponse({"authenticated":True})
+    response.set_cookie(COOKIE,token,max_age=TTL,httponly=True,secure=request.url.scheme=="https",samesite="strict",path="/")
+    return response
+
+@app.post("/api/session/logout",dependencies=[Depends(write_guard)])
+def session_logout(request: Request):
+    logout(request.cookies.get(COOKIE))
+    response=JSONResponse({"authenticated":False})
+    response.delete_cookie(COOKIE,path="/",httponly=True,samesite="strict",secure=request.url.scheme=="https")
+    return response

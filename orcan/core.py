@@ -49,6 +49,10 @@ def init():
             id INTEGER PRIMARY KEY CHECK(id=1),
             subject TEXT NOT NULL, body TEXT NOT NULL, updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS template_design (id INTEGER PRIMARY KEY CHECK(id=1),style TEXT NOT NULL DEFAULT 'plain');
+        INSERT OR IGNORE INTO template_design(id) VALUES (1);
+        CREATE TABLE IF NOT EXISTS web_sessions (token_hash TEXT PRIMARY KEY,expires_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS login_attempts (client_key TEXT PRIMARY KEY,failures INTEGER NOT NULL,window_start INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS outbox (
             id INTEGER PRIMARY KEY, contact_id INTEGER NOT NULL UNIQUE REFERENCES contacts(id),
             status TEXT NOT NULL DEFAULT 'queued'
@@ -166,7 +170,7 @@ def claim(c, daily_limit):
     c.execute("BEGIN IMMEDIATE")
     if sending_paused(c) or attempts_today(c) >= daily_limit:
         return None
-    template = c.execute("SELECT subject,body FROM templates WHERE id=1").fetchone()
+    template = c.execute("SELECT t.subject,t.body,d.style FROM templates t JOIN template_design d ON d.id=t.id WHERE t.id=1").fetchone()
     if not template["subject"].strip() or not template["body"].strip():
         return None
     row = c.execute("""SELECT o.id,ct.email,ct.token,b.name,b.website

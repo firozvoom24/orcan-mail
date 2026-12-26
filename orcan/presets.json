@@ -1,0 +1,74 @@
+[
+  {
+    "id": "signature",
+    "name": "Brand Introduction",
+    "category": "Introduction",
+    "headline": "A smarter way to grow.",
+    "accent": "#635bff",
+    "dark": "#192442",
+    "light": "#eeedff",
+    "cta": "Explore Orcan",
+    "subject": "Introducing Orcan AI Commerce to {{business_name}}",
+    "body": "Hello {{business_name}},\n\nOrcan AI Commerce helps businesses simplify their online commerce workflows. We would love to understand your business and discuss whether our platform could be a useful fit.\n\nWarm regards,\nTeam Orcan"
+  },
+  {
+    "id": "growth",
+    "name": "Digital Growth",
+    "category": "Growth",
+    "headline": "Your next chapter starts here.",
+    "accent": "#087f73",
+    "dark": "#10474a",
+    "light": "#e4f7ef",
+    "cta": "Discover Orcan",
+    "subject": "Explore digital growth for {{business_name}}",
+    "body": "Hello {{business_name}},\n\nWhether you run a local shop or an established brand, digital commerce can open new possibilities. Orcan AI Commerce brings AI-assisted commerce workflows into one workspace.\n\nWe would be happy to discuss your goals.\n\nTeam Orcan"
+  },
+  {
+    "id": "unified",
+    "name": "Unified Commerce",
+    "category": "Product overview",
+    "headline": "Make commerce simpler.",
+    "accent": "#2563eb",
+    "dark": "#152d58",
+    "light": "#eaf2ff",
+    "cta": "See the platform",
+    "subject": "Simplify your commerce operations with Orcan",
+    "body": "Hello {{business_name}},\n\nManaging multiple sales channels can involve switching between many tools. Orcan brings supported marketplace and store workflows into a connected workspace.\n\nWould you like a product walkthrough?\n\nRegards,\nTeam Orcan"
+  },
+  {
+    "id": "local",
+    "name": "Local to Digital",
+    "category": "Local business",
+    "headline": "Local roots. New possibilities.",
+    "accent": "#b45309",
+    "dark": "#493025",
+    "light": "#fff1dd",
+    "cta": "Learn more",
+    "subject": "New digital possibilities for {{business_name}}",
+    "body": "Hello {{business_name}},\n\nYou do not need to sell on a marketplace today to explore digital commerce. We would be glad to introduce Orcan AI Commerce and discuss options for your business.\n\nBest wishes,\nTeam Orcan"
+  },
+  {
+    "id": "demo",
+    "name": "Personal Demo",
+    "category": "Invitation",
+    "headline": "See what Orcan can do.",
+    "accent": "#7c3aed",
+    "dark": "#352351",
+    "light": "#f3eaff",
+    "cta": "Visit Orcan",
+    "subject": "Would you like a walkthrough of Orcan?",
+    "body": "Hello {{business_name}},\n\nWe would be happy to walk you through Orcan AI Commerce and answer your questions.\n\nIf you would like a demonstration, reply with a convenient time so our team can coordinate.\n\nTeam Orcan"
+  },
+  {
+    "id": "followup",
+    "name": "Friendly Follow-up",
+    "category": "Follow-up",
+    "headline": "Just checking in.",
+    "accent": "#475569",
+    "dark": "#26354a",
+    "light": "#eff3f7",
+    "cta": "Explore Orcan",
+    "subject": "Following up with {{business_name}}",
+    "body": "Hello {{business_name}},\n\nI wanted to follow up on our previous introduction to Orcan AI Commerce. If you are interested, feel free to reply with questions. If now is not the right time, thank you for your time.\n\nKind regards,\nTeam Orcan"
+  }
+]

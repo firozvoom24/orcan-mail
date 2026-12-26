@@ -87,3 +87,6 @@ Settings includes SMTP TLS/login, read-only IMAP access and local Ollama model c
 - API integration tests cover authentication, permissions, one-click unsubscribe, queue controls and crash recovery. Use `pip install -r requirements-dev.txt` for tests.
 
 Live provider, browser usability and Civo deployment validation are still required. All discovery sources remain separate from permissioned email enrollment. No mass unsolicited outreach is enabled.
+
+## Workspace redesign
+Server-side revocable admin sessions (eight-hour expiry, HttpOnly and SameSite cookies, HTTPS required in production), independent page navigation, six editable visual presets and HTML email alternatives. Existing templates keep plain-text style until selected. Follow-ups use a branded reminder design. All data endpoints require authentication. The public Pages version is a fictional UI-only demo.
